@@ -81,12 +81,12 @@ Saahil has approved switching this session's model to keep credit use down. At t
 
 ## Stack
 - Python 3.11+.
-- `alpaca-py`, `anthropic`, `pandas`, `pydantic`, `pyyaml`, `httpx`, `feedparser`, `jinja2`, `pytest`.
+- `alpaca-py`, `pandas`, `pydantic`, `pyyaml`, `httpx`, `feedparser`, `jinja2`, `pytest`.
 - Scheduling: GitHub Actions. A Cloudflare Worker's 5 crons are the primary trigger for the trading jobs; the GitHub schedule is the backup and runs the hourly inbox job (SPEC D21).
 - State: JSONL files in `data/`, committed back by the workflow.
 - Email: a dedicated Gmail account, SMTP to send and IMAP to read, with an app password.
 - Dashboard: static HTML built from `data/` and published to GitHub Pages from the public repo (SPEC D10).
-- Claude model IDs: in `config/pilot.yaml`.
+- Runtime LLM: Gemini through its REST API (SPEC D29), model IDs and prices in `config/pilot.yaml`. `GEMINI_API_KEY` in `.env`.
 
 ## Layout
 ```
@@ -96,10 +96,13 @@ config/universe.csv       # the only stocks the bot may hold (symbol, name, sect
 config/sources.yaml       # news sources and prior trust
 config/families.csv       # 14 families: id, label, share
 src/autopilot/
-  clients.py              # Alpaca + Anthropic clients, paper-only assertion
+  clients.py              # Alpaca + Gemini clients, paper-only assertion
   config.py               # pydantic models; active conditions = pilot.yaml + applied changes
   news/                   # sec.py, prnewswire.py, alpaca_news.py, fed.py, store.py (normalise, dedupe, URL check)
-  propose.py              # Claude trade proposals with validated output, scoring
+  llm.py                  # Gemini REST client: structured output, retries, cost logging
+  market_data.py          # quotes and 5-day changes from Alpaca (IEX feed)
+  evals.py                # runs evals/*.jsonl against the real model
+  propose.py              # LLM trade proposals with validated output, scoring
   trust.py                # source trust (Beta) updates from closed trades
   exits.py                # max hold, stop, take profit, bad news, conditions, end of pilot
   risk/gate.py            # deterministic guardrails, final say

@@ -4,7 +4,7 @@ import re
 
 import pytest
 
-from autopilot.clients import NotPaperAccount, assert_paper, make_anthropic_client, make_trading_client
+from autopilot.clients import NotPaperAccount, assert_paper, make_llm_client, make_trading_client
 from autopilot.config import ConfigError
 from autopilot.run import build_parser
 from fakes import LIVE_URL, PAPER_URL, REPO, FakeTradingClient
@@ -61,12 +61,12 @@ def test_other_env_flags_cannot_switch_to_live(flag):
 def test_missing_keys_name_the_variables_not_the_values():
     with pytest.raises(ConfigError, match="ALPACA_SECRET_KEY"):
         make_trading_client({"ALPACA_API_KEY": "k"})
-    with pytest.raises(ConfigError, match="ANTHROPIC_API_KEY"):
-        make_anthropic_client({})
+    with pytest.raises(ConfigError, match="GEMINI_API_KEY"):
+        make_llm_client({})
 
 
-def test_anthropic_client_builds_without_network():
-    assert make_anthropic_client({"ANTHROPIC_API_KEY": "sk-ant-test"}) is not None
+def test_llm_client_builds_without_network():
+    assert make_llm_client({"GEMINI_API_KEY": "AIza-test"}) is not None
 
 
 @pytest.mark.parametrize("pattern", [r"paper\s*=\s*False", r"url_override", r"TRADING_LIVE", r"(?<!paper-)api\.alpaca\.markets"])

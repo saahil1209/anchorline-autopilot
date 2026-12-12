@@ -8,3 +8,4 @@ __pycache__/
 site/
 .DS_Store
 .coverage
+evals/results/propose_cache.json

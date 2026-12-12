@@ -26,7 +26,7 @@ def test_real_config_loads_with_the_approved_numbers(project):
     assert cfg.pilot.exits.max_hold_days == 3
     assert cfg.pilot.risk.trim_to_weight == 0.095
     assert cfg.pilot.pilot.target_completed_trades == 20
-    assert cfg.pilot.propose.model == "claude-sonnet-5-5"
+    assert cfg.pilot.propose.model == "gemini-3.8-flash"
     assert len(cfg.families) == 14
     assert cfg.sources["macro"].can_be_reason is False
     assert cfg.sources["sec_filings"].prior_trust == 0.80
@@ -45,7 +45,7 @@ INVALID_PILOT = [
     ("target_above_conviction", lambda d: d["sizing"].update(target_weight=0.095), "target_weight"),
     ("conviction_above_max", lambda d: d["sizing"].update(high_conviction_weight=0.2), "high_conviction_weight"),
     ("trim_above_max", lambda d: d["risk"].update(trim_to_weight=0.11), "trim_to_weight"),
-    ("model_without_price", lambda d: d["propose"].update(model="claude-nope"), "claude-nope"),
+    ("model_without_price", lambda d: d["propose"].update(model="gemini-nope"), "gemini-nope"),
 ]
 
 

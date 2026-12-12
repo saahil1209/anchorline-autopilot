@@ -1,12 +1,12 @@
-"""Alpaca and Anthropic clients. Hard rule 1: paper only, and the check is made at startup."""
+"""Alpaca and Gemini clients. Hard rule 1: paper only, and the check is made at startup."""
 from __future__ import annotations
 
 from typing import Mapping
 
 from alpaca.trading.client import TradingClient
-from anthropic import Anthropic
 
 from .config import ConfigError
+from .llm import GeminiClient
 
 PAPER_URL = "https://paper-api.alpaca.markets"
 PAPER_ACCOUNT_PREFIX = "PA"
@@ -38,8 +38,8 @@ def make_trading_client(env: Mapping[str, str]) -> TradingClient:
     return TradingClient(key, secret, paper=True)
 
 
-def make_anthropic_client(env: Mapping[str, str]) -> Anthropic:
-    return Anthropic(api_key=_require(env, "ANTHROPIC_API_KEY"))
+def make_llm_client(env: Mapping[str, str]) -> GeminiClient:
+    return GeminiClient.create(_require(env, "GEMINI_API_KEY"))
 
 
 def assert_paper(client, account) -> None:

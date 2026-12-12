@@ -7,11 +7,11 @@ from autopilot.halt import create_halt
 from autopilot.logs import JsonlLog, Redactor
 from autopilot.run import build_parser, run
 from fakes import (
-    LIVE_URL, MON, MON_CLOSE, MON_MIDDAY, MON_NIGHT, MON_OPEN, SECRET_ANTHROPIC, SECRET_KEY, SECRET_SECRET,
+    LIVE_URL, MON, MON_CLOSE, MON_MIDDAY, MON_NIGHT, MON_OPEN, SECRET_GEMINI, SECRET_KEY, SECRET_SECRET,
     FakeTradingClient, env_with_secrets,
 )
 
-SECRETS = (SECRET_KEY, SECRET_SECRET, SECRET_ANTHROPIC)
+SECRETS = (SECRET_KEY, SECRET_SECRET, SECRET_GEMINI)
 
 
 def runs(project):

@@ -157,7 +157,7 @@ news:
   max_items_per_call: 60
   require_working_url: true
 propose:
-  model: claude-sonnet-5-5          # D12
+  model: gemini-3.8-flash          # D12, D29
   prompt_version: propose-v1
   max_retries: 1
   min_score: 0.55                   # D5
@@ -188,10 +188,10 @@ risk:
   max_price_gap_pct: 25
   no_rebuy_days: 1
 conditions:
-  model: claude-sonnet-5-5          # D12
+  model: gemini-3.8-flash          # D12, D29
   prompt_version: conditions-v1
 report:
-  summary_model: claude-haiku-5-5   # D12
+  summary_model: gemini-3.8-flash   # D12, D29
   send_at_et: "08:30"               # D9
   final_report: true                # D9
 orders:
@@ -401,7 +401,7 @@ All approved by Saahil on 11 Dec 2026, as recommended. Changing one needs his ap
 | D9 | Report timing | 7:00 pm IST each trading day, plus a final report after Fri 18 Dec close; quiet days still get an email |
 | D10 | Repo and dashboard hosting | Public GitHub repo with GitHub Pages |
 | D11 | Families | 14 fictional labels with equal shares; Family A is the representative view |
-| D12 | Models | `claude-sonnet-5-5` for proposals and email parsing, `claude-haiku-5-5` for the summary |
+| D12 | Models | Superseded by D29. Was `claude-sonnet-5-5` for proposals and email parsing and `claude-haiku-5-5` for the summary |
 | D13 | Kill thresholds | Halt at 10% below peak; no new buys after a 3% daily loss |
 | D14 | Direction | Long only |
 | D15 | Backup scheduler | A Cloudflare Worker cron calling `workflow_dispatch` (made the primary trigger by D21) |
@@ -413,7 +413,8 @@ All approved by Saahil on 11 Dec 2026, as recommended. Changing one needs his ap
 | D21 | Triggers and concurrency | Cloudflare Worker crons primary for the 5 trading jobs; GitHub schedule as backup; `queue: max` |
 | D22 | Smoke test on Fri 11 Dec | Thin path: S1 plus the S4 order path and a minimal proposer on Alpaca news, on the test account |
 | D23 | Universe source | Wikipedia draft, verified against Alpaca assets and SEC CIKs; State Street file if Saahil approves the download |
-| D24 | Refusals | Server-side fallback (`fallbacks="default"`) on Sonnet 5.5 calls; a refusal counts as invalid output |
+| D24 | Refusals | Superseded by D29: with Gemini there is no server-side fallback; a blocked or empty reply counts as an error and fails closed |
 | D25 | v1 sources | SEC submissions, PR Newswire, Alpaca news; Fed RSS as context; GlobeNewswire, Business Wire and BLS dropped |
 | D26 | Tickers from wire text | Code regex for exchange-prefixed tickers only, matched to the universe |
 | D27 | PR Newswire coverage | Swept hourly by the inbox job, because the feed shows about 20 items |
+| D29 | Runtime model | Gemini `gemini-3.8-flash` for proposals, email parsing and the summary, through the Gemini REST API (structured JSON output). Reason: Saahil has a Gemini key and no Anthropic key. Risks: the key looks free-tier, so a 429 means fail closed (no new buys, exits continue); free-tier prompts may be used by Google to improve its products, so the news sent is public, and nothing private (no keys, no account numbers, no email bodies beyond the parsed change text) goes in a prompt; a call can take about a minute. The build sessions still use Claude. |

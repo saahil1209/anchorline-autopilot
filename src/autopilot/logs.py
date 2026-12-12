@@ -1,4 +1,4 @@
-"""JSONL log writer with secret redaction, plus the Claude cost logger (CLAUDE.md hard rules 9 and 10)."""
+"""JSONL log writer with secret redaction, plus the LLM cost logger (CLAUDE.md hard rules 9 and 10)."""
 from __future__ import annotations
 
 import json
@@ -12,7 +12,7 @@ from .config import ConfigError, ModelPrice
 REDACTED = "[REDACTED]"
 SECRET_ENV_VARS = ("ALPACA_API_KEY", "ALPACA_SECRET_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "EMAIL_APP_PASSWORD")
 MIN_SECRET_LENGTH = 6
-_KEY_SHAPES = (re.compile(r"sk-ant-[A-Za-z0-9_\-]{8,}"),)
+_KEY_SHAPES = (re.compile(r"sk-ant-[A-Za-z0-9_\-]{8,}"), re.compile(r"AIza[0-9A-Za-z_\-]{16,}"))
 _STREAM = re.compile(r"^[a-z][a-z_]*$")
 TOKENS_PER_MILLION = 1_000_000
 
@@ -77,7 +77,7 @@ def estimate_cost(pricing: Mapping[str, ModelPrice], model: str, input_tokens: i
     return (input_tokens * price.input + output_tokens * price.output) / TOKENS_PER_MILLION
 
 
-def log_claude_call(
+def log_llm_call(
     log: JsonlLog, pricing: Mapping[str, ModelPrice], *, run_id: str, call_type: str, model: str,
     prompt_version: str, input_tokens: int, output_tokens: int,
 ) -> dict:

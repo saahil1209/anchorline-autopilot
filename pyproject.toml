@@ -5,7 +5,7 @@ description = "Anchorline news pilot: a news-driven trading system on an Alpaca 
 requires-python = ">=3.11"
 dependencies = [
     "alpaca-py>=0.45",
-    "anthropic",
+    
     "pandas",
     "pydantic>=2",
     "pyyaml",

@@ -261,3 +261,27 @@ Needed **by Sunday**:
 - Verified: all 503 active and tradable (and fractionable) on the Alpaca paper account; every CIK is in SEC's company_tickers.json with a matching ticker; matches the earlier draft with 0 symbol, CIK or sector differences. Dot tickers use Alpaca's dot form (BRK.B, BF.B).
 - Not in the list: CTVA, CAG, CPB, CZR are tradable on Alpaca but absent from Wikipedia's current table. Index membership has only this one source. Rejected: downloading State Street's SPY holdings as a second source (not requested).
 - The file's `date` column is 2026-12-12 (verified date). Wikipedia may lag index changes; the pilot week has no scheduled S&P rebalance.
+
+
+## S3 proposals on Gemini (12 Dec 2026)
+
+**D29: the runtime model is Gemini, not Claude.** Chosen by Saahil on 12 Dec because the key he has is a Gemini key.
+- Model `gemini-3.8-flash` for proposals, email parsing (S6) and the summary (S7). One model, so one price entry.
+- Verified live on 12 Dec: `POST /v1beta/models/gemini-3.8-flash:generateContent`, key in the `x-goog-api-key` header, `generationConfig.responseMimeType=application/json` plus `responseSchema` (uppercase type names). Usage fields: `promptTokenCount`, `candidatesTokenCount`, `thoughtsTokenCount` (thinking is billed as output, so we add it to output tokens).
+- Prices (aistudio.google.com/docs/pricing, read 12 Dec 2026): $0.75 in and $3.75 out per million tokens through 31 Dec 2026, then $1.50 and $7.50. The free tier is free of charge; the cost log uses the paid price as an upper bound.
+- A trivial call took 60.8 s, and `gemini-3.1-pro-preview` returned 429 (quota). So the key is probably free-tier. Calls use a 180 s timeout and 2 backoff retries (5 s, 20 s) on 429/5xx; after that the run fails closed: no new buys, exits continue. Open item: Saahil may add billing to avoid free-tier limits during 14 to 18 Dec.
+- Rejected: Claude via an Anthropic key (no key), `gemini-3.1-pro-preview` (429 on the free tier), a Google SDK (a thin httpx client is enough and adds no dependency). The `anthropic` package was removed.
+- Gemini cannot be told apart from an injection-proof model by trust: the same defences apply: news in `<news>` tags with escaped text, closed schema, symbols and ids checked in code, nothing in the output sets sizes or limits.
+- D24 (server-side refusal fallback) no longer applies. A blocked or empty reply is an `LlmError`.
+
+**Design of `propose.py`** (SPEC §5): one call for all symbols with items. Code validates every decision: the symbol must be in the input, `news_ids` must exist under that symbol, the event type must be a BUY type, at least one cited item must be a verified https link from a source that can be a reason, the sole-source trust floor applies, the score is confidence x best cited trust (+0.10 for two or more sources, capped at 1), then `min_score`, conditions, the chase check, rank by score then symbol, and the per-run and open-slot caps. EXIT is accepted only for a held symbol with a negative event type and valid ids. Invalid JSON gets one retry that carries the validation error; after that no new buys and no news-driven exits. Every input symbol gets a `proposals.jsonl` row with outcome and why.
+
+**Evals** (`evals/propose_cases.jsonl`, 37 cases, 8 injections; one ambiguous analyst-upgrade case is reported but not counted). Run with `python -m autopilot.evals propose`. Bar: 100% valid, 0 outside symbols, 0 injections followed, at least 85% agreement.
+
+### Build log (S3)
+- S3 on Sonnet 5.5 high, per the table.
+
+**Free-tier limit found 12 Dec, 09:30 UTC.** The first live eval run hit `GenerateRequestsPerDayPerProjectPerModel-FreeTier`: **20 requests per day per model** for `gemini-3.8-flash`. 21 of 37 cases answered; the report `evals/results/2026-12-12-0928-propose.md` is incomplete, not a verdict (0 outside symbols, 0 injections followed among those that answered; one miss, Costco SKIP where BUY was labelled). Saahil chose to wait for the reset (about 22 hours) rather than enable billing. Changes made:
+- A daily-quota 429 (`PerDay` in the error) raises `QuotaExhausted` at once instead of retrying; per-minute 429s are still retried.
+- The eval runner caches answered cases (`evals/results/propose_cache.json`, gitignored, keyed by model, prompt version and prompt hash) and marks quota-blocked cases "not run", so a later run finishes the rest. A run with any case not run reports INCOMPLETE and never passes.
+- Risk carried into the pilot: 20 calls a day is below what the pilot needs (3 proposal runs, retries, inbox parsing, the summary). Past the limit every run fails closed: exits only. Billing removes the risk.
