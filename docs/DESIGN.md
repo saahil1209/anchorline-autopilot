@@ -255,3 +255,9 @@ Needed **by Sunday**:
 - Only 1 in-universe PR Newswire item in 24 hours (Saturday). Expect more on weekdays.
 - trust.py is pure. Tie = loss. Counts replay from data/trust.jsonl. Updating it from closed trades is wired at the mark run in S7/S8, since SPY returns are needed (spy_return is still null on close rows).
 - Not wired yet: the trading jobs do not call collect() (S3/S5 will), and news.jsonl is written only by write_items().
+
+## Universe approved (12 Dec 2026)
+- `config/universe.csv`: 503 symbols, S&P 500 constituents from Wikipedia's raw table (en.wikipedia.org List_of_S&P_500_companies, fetched 12 Dec 2026, parsed from the HTML table, not a page summary). Approved by Saahil (D23, D1).
+- Verified: all 503 active and tradable (and fractionable) on the Alpaca paper account; every CIK is in SEC's company_tickers.json with a matching ticker; matches the earlier draft with 0 symbol, CIK or sector differences. Dot tickers use Alpaca's dot form (BRK.B, BF.B).
+- Not in the list: CTVA, CAG, CPB, CZR are tradable on Alpaca but absent from Wikipedia's current table. Index membership has only this one source. Rejected: downloading State Street's SPY holdings as a second source (not requested).
+- The file's `date` column is 2026-12-12 (verified date). Wikipedia may lag index changes; the pilot week has no scheduled S&P rebalance.
