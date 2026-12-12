@@ -1,0 +1,19 @@
+# Ceilings no emailed change can exceed. Only Saahil edits this file (SPEC §9, D8).
+# tighter: which direction makes the rule stricter.
+# loosest: the loosest value an email may set. bound: the hard limit on the strict side.
+# An email may always tighten (move toward bound); loosening stops at `loosest`.
+# Fields marked D28 are tighten-only (loosest = the pilot.yaml default) until Saahil approves a ceiling.
+# Fields not listed here cannot be changed by email at all.
+fields:
+  max_weight:             {tighter: lower,  loosest: 0.20, bound: 0.01}              # D8
+  target_weight:          {tighter: lower,  loosest: 0.20, bound: 0.005}             # D8
+  high_conviction_weight: {tighter: lower,  loosest: 0.20, bound: 0.005}             # D8
+  max_open_positions:     {tighter: lower,  loosest: 15,   bound: 0,    integer: true}   # D8
+  max_hold_days:          {tighter: lower,  loosest: 5,    bound: 1,    integer: true}   # D8
+  min_cash_weight:        {tighter: higher, loosest: 0.02, bound: 0.50}              # D8
+  max_per_sector:         {tighter: lower,  loosest: 3,    bound: 0,    integer: true}   # D28
+  max_new_per_run:        {tighter: lower,  loosest: 4,    bound: 0,    integer: true}   # D28
+  max_new_buys_per_day:   {tighter: lower,  loosest: 8,    bound: 0,    integer: true}   # D28
+  stop_loss_pct:          {tighter: lower,  loosest: 5,    bound: 0.5}               # D28
+  take_profit_pct:        {tighter: lower,  loosest: 10,   bound: 0.5}               # D28
+  min_score:              {tighter: higher, loosest: 0.55, bound: 1.0}               # D28

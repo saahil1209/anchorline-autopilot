@@ -1,0 +1,69 @@
+# Pilot, sizing, exit, risk and report numbers (SPEC §5). Approved by Saahil 11 Dec 2026 (D1 to D27).
+# Do not change a number without asking him.
+universe_file: config/universe.csv
+sources_file: config/sources.yaml
+families_file: config/families.csv
+limits_file: config/limits.yaml
+benchmark: SPY
+pilot:
+  start: 2026-12-14
+  end: 2026-12-18
+  starting_equity: 100000
+  target_completed_trades: 20
+  flat_by_end: true
+schedule_et:                        # start inclusive, end exclusive
+  report: ["08:00", "09:25"]
+  open: ["09:40", "10:45"]
+  midday: ["12:15", "13:45"]
+  close: ["15:20", "15:50"]
+  mark: ["16:10", "19:00"]
+news:
+  max_age_hours: 18
+  max_items_per_symbol: 6
+  max_items_per_call: 60
+  require_working_url: true
+propose:
+  model: claude-sonnet-5-5
+  prompt_version: propose-v1
+  max_retries: 1
+  min_score: 0.55
+  corroboration_bonus: 0.10
+  max_chase_pct: 10
+trust:
+  prior_strength: 6
+  sole_source_floor: 0.35
+sizing:
+  target_weight: 0.07
+  high_conviction_score: 0.80
+  high_conviction_weight: 0.09
+exits:
+  max_hold_days: 3
+  stop_loss_pct: 5
+  take_profit_pct: 10
+risk:
+  max_weight: 0.10
+  trim_to_weight: 0.095
+  max_open_positions: 12
+  max_per_sector: 3
+  min_cash_weight: 0.05
+  max_new_per_run: 4
+  max_new_buys_per_day: 8
+  max_orders_per_run: 20
+  daily_loss_stop_pct: 3
+  drawdown_halt_pct: 10
+  max_price_gap_pct: 25
+  no_rebuy_days: 1
+conditions:
+  model: claude-sonnet-5-5
+  prompt_version: conditions-v1
+report:
+  summary_model: claude-haiku-5-5
+  send_at_et: "08:30"
+  final_report: true
+orders:
+  fill_timeout_seconds: 120
+# USD per million tokens, from the Anthropic models table (checked 11 Dec 2026).
+# Haiku 5.5 costs more for prompts above 100K tokens; ours are far smaller.
+pricing:
+  claude-sonnet-5-5: {input: 2.00, output: 10.00}
+  claude-haiku-5-5: {input: 0.10, output: 0.50}

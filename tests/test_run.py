@@ -1,0 +1,132 @@
+"""run.py: every mode, the quiet exits, paper assertion at startup, secrets never printed or logged."""
+import pytest
+import yaml
+
+from autopilot.clients import NotPaperAccount
+from autopilot.halt import create_halt
+from autopilot.logs import JsonlLog, Redactor
+from autopilot.run import build_parser, run
+from fakes import (
+    LIVE_URL, MON, MON_CLOSE, MON_MIDDAY, MON_NIGHT, MON_OPEN, SECRET_ANTHROPIC, SECRET_KEY, SECRET_SECRET,
+    FakeTradingClient, env_with_secrets,
+)
+
+SECRETS = (SECRET_KEY, SECRET_SECRET, SECRET_ANTHROPIC)
+
+
+def runs(project):
+    return JsonlLog(project / "data", Redactor({})).read("runs")
+
+
+def test_outside_the_window_exits_quietly_without_touching_the_broker(project, capsys):
+    result = run("open", root=project, env={}, now=MON_NIGHT, trading_client=None)
+    assert (result.status, result.reason, result.exit_code) == ("skipped", "outside_window", 0)
+    assert capsys.readouterr().out == ""
+    assert runs(project) == []
+
+
+def test_in_window_trading_job_is_a_stub_that_places_nothing(project):
+    client = FakeTradingClient(trading_days={MON})
+    result = run("open", root=project, env=env_with_secrets(), now=MON_OPEN, trading_client=client)
+    assert (result.status, result.exit_code, result.run_id) == ("stub", 0, "2026-12-14-open")
+    assert "submit_order" not in client.calls
+    assert [r["status"] for r in runs(project)] == ["stub"]
+
+
+@pytest.mark.parametrize("job,now", [("report", None), ("mark", None)])
+def test_report_and_mark_modes_run_as_stubs_in_their_windows(project, job, now):
+    from datetime import datetime, timezone
+    when = {"report": datetime(2026, 12, 14, 13, 30, tzinfo=timezone.utc), "mark": datetime(2026, 12, 14, 21, 15, tzinfo=timezone.utc)}[job]
+    client = FakeTradingClient(trading_days={MON})
+    result = run(job, root=project, env=env_with_secrets(), now=when, trading_client=client)
+    assert result.status == "stub"
+
+
+def test_inbox_mode_runs_without_the_broker(project):
+    from datetime import datetime, timezone
+    result = run("inbox", root=project, env={}, now=datetime(2026, 12, 13, 12, 5, tzinfo=timezone.utc), trading_client=None)
+    assert result.status == "stub"
+
+
+def test_holiday_and_closed_market_are_skipped(project):
+    holiday = FakeTradingClient(trading_days=())
+    assert run("open", root=project, env=env_with_secrets(), now=MON_OPEN, trading_client=holiday).reason == "not_a_trading_day"
+    closed = FakeTradingClient(trading_days={MON}, is_open=False)
+    assert run("midday", root=project, env=env_with_secrets(), now=MON_MIDDAY, trading_client=closed).reason == "market_closed"
+    assert "submit_order" not in holiday.calls + closed.calls
+
+
+def test_a_slot_that_already_ran_is_skipped_before_any_api_call(project):
+    JsonlLog(project / "data", Redactor({})).append("runs", {"run_id": "2026-12-14-close", "job": "close", "status": "done"})
+    client = FakeTradingClient(trading_days={MON})
+    result = run("close", root=project, env=env_with_secrets(), now=MON_CLOSE, trading_client=client)
+    assert (result.status, result.reason) == ("skipped", "already_ran")
+    assert client.calls == []
+
+
+def test_non_paper_account_exits_and_nothing_is_sent(project):
+    client = FakeTradingClient(base_url=LIVE_URL, trading_days={MON})
+    with pytest.raises(NotPaperAccount):
+        run("open", root=project, env=env_with_secrets(), now=MON_OPEN, trading_client=client)
+    assert "submit_order" not in client.calls
+
+
+def test_unreadable_conditions_mean_exits_only_not_a_crash(project):
+    (project / "data" / "conditions.jsonl").write_text("{not json\n")
+    client = FakeTradingClient(trading_days={MON})
+    result = run("open", root=project, env=env_with_secrets(), now=MON_OPEN, trading_client=client)
+    assert result.status == "stub"
+    assert result.reason.startswith("exits_only")
+    assert "conditions" in runs(project)[0]["alert"]
+
+
+def test_errors_are_logged_and_printed_without_secrets(project, capsys):
+    client = FakeTradingClient(trading_days={MON}, account_error=RuntimeError(f"401 for key {SECRET_KEY} / {SECRET_SECRET}"))
+    result = run("open", root=project, env=env_with_secrets(), now=MON_OPEN, trading_client=client)
+    assert (result.status, result.exit_code) == ("error", 1)
+    captured = capsys.readouterr()
+    everything = captured.out + captured.err + "".join(p.read_text() for p in (project / "data").glob("*.jsonl"))
+    assert not any(secret in everything for secret in SECRETS)
+    assert runs(project)[0]["status"] == "error"
+
+
+def test_invalid_config_exits_with_code_2_and_names_the_file(project, capsys):
+    path = project / "config" / "pilot.yaml"
+    data = yaml.safe_load(path.read_text())
+    data["risk"]["max_weight"] = 5
+    path.write_text(yaml.safe_dump(data))
+    result = run("open", root=project, env=env_with_secrets(), now=MON_OPEN, trading_client=FakeTradingClient())
+    assert result.exit_code == 2
+    assert "pilot.yaml" in capsys.readouterr().err
+
+
+def test_dry_run_prints_the_paper_account_status_and_no_secrets(project, capsys):
+    client = FakeTradingClient(trading_days={MON})
+    result = run("dry-run", root=project, env=env_with_secrets(), now=MON_OPEN, trading_client=client)
+    out = capsys.readouterr().out
+    assert result.exit_code == 0
+    assert "paper account confirmed" in out
+    assert "ACTIVE" in out and "100,000.00" in out
+    assert "HALT: none" in out
+    assert "max_weight" in out
+    assert not any(secret in out for secret in SECRETS)
+    assert "submit_order" not in client.calls
+
+
+def test_dry_run_reports_a_halt(project, capsys):
+    create_halt(project / "data", "drawdown")
+    run("dry-run", root=project, env=env_with_secrets(), now=MON_OPEN, trading_client=FakeTradingClient())
+    assert "HALT: present (drawdown)" in capsys.readouterr().out
+
+
+def test_dry_run_without_keys_prints_the_local_checks_then_explains(project, capsys):
+    result = run("dry-run", root=project, env={}, now=MON_OPEN, trading_client=None)
+    captured = capsys.readouterr()
+    assert result.exit_code == 2
+    assert "config: ok" in captured.out
+    assert "ALPACA_API_KEY" in captured.err
+
+
+def test_parser_accepts_every_mode():
+    for job in ("report", "open", "midday", "close", "mark", "inbox", "dry-run"):
+        assert build_parser().parse_args([job]).job == job

@@ -1,0 +1,17 @@
+# News sources and prior trust (SPEC §4, D2, D25). A source with can_be_reason: false is context only.
+sources:
+  sec_filings:
+    description: SEC EDGAR 8-K and 6-K filings (data.sec.gov submissions API)
+    prior_trust: 0.80
+    can_be_reason: true
+  prnewswire:
+    description: PR Newswire company press releases (RSS)
+    prior_trust: 0.70
+    can_be_reason: true
+  alpaca_news:
+    description: Alpaca news API
+    prior_trust: 0.60
+    can_be_reason: true
+  macro:
+    description: Federal Reserve press releases (context only, never a trade reason)
+    can_be_reason: false

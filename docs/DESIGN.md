@@ -1,0 +1,222 @@
+# DESIGN: Autopilot v2 (Anchorline news pilot)
+
+K0 output, 11 Dec 2026 (IST), Claude Code on Opus 5.5 at high effort. Read with `docs/SPEC.md` (v2) and `CLAUDE.md`.
+Status: **K0 done.** D1 to D27 approved 11 Dec 2026. Waiting on `.env` and the install OK (§11) to start S1.
+"UNCONFIRMED" means the docs didn't settle it; each one has a check in the slice named.
+
+## 1. A trading day, job by job
+
+Window 14 to 18 Dec 2026, EST: ET = UTC−5, IST = ET + 10h30m.
+
+| IST | ET | Job | What happens |
+|---|---|---|---|
+| hourly | hourly | inbox + news sweep | Read new mail. Check the sender: exact From address, plus the top `Authentication-Results` from `mx.google.com` showing a DMARC pass or a DKIM pass for the From domain. Parse an authenticated message into typed changes, validate them against `limits.yaml`, append to `data/conditions.jsonl`, and acknowledge to `REPORT_TO`. Also poll PR Newswire RSS and store new items, because the feed shows only about 20 items (§3.3). |
+| 7:00 pm | 08:30 | report | Build the evening email from `data/*.jsonl` and send it to `REPORT_TO` only. |
+| 8:15 pm | 09:45 | open | Inbox, exits, wait for fills, news (SEC sweep, stored wire items, Alpaca news), one proposal call, score, gate, buys, wait for fills, log. |
+| 11:00 pm | 12:30 | midday | Same, for news since the open run. |
+| 1:55 am | 15:25 | close | Same, plus day-3 exits. On Fri 18 Dec: sell everything, no buys. |
+| 2:45 am | 16:15 | mark | Mark to the close, close trades in the log, update source trust, rebuild and deploy the dashboard. Fri 18 Dec: final report. |
+
+Every trading job runs these checks before anything else:
+- `run_id = YYYY-MM-DD-<job>`;
+- HALT;
+- paper;
+- the clock and calendar;
+- whether this `run_id` already has orders (checked in our logs and in today's Alpaca orders, filtered by `client_order_id` prefix in code).
+
+## 2. Requirements matrix
+
+| Rule | Module | Test that proves it |
+|---|---|---|
+| R1 / HR1 paper only | `clients.py`, gate check 2 | non-paper account exits; grep test fails on `paper=False` or `url_override` in `src/`; no env/arg/email path to live |
+| R2 runs on its own | Worker crons, workflow, `run.py` | window tests per job; duplicate trigger is a no-op; W log for 5 days |
+| R3 / HR3 buy only from cited news | `propose.py`, gate check 13 | BUY with an unknown symbol, a news_id not in input, a news_id not listing the symbol, or no verified URL is dropped |
+| R4 / HR7 sold within 3 trading days | `exits.py` | golden test for entries Mon to Fri; missed run sells at the next; Fri 18 flatten |
+| R5 10% cap | gate check 11 (+ D19 trim) | pass/fail at latest price; trim test |
+| R6 never out of cash | gate check 10 | buys capped at cash after sells minus 5% of equity; no margin, no short |
+| R7 20 trades, no weak trades | `pilot.yaml`, dashboard | no code path lowers `min_score`; pace shown |
+| R8 reason + news per trade | `orders.py` → `positions.jsonl` | every order row has reason, item ids, URLs, sources |
+| R9 sources and learning | `sources.yaml`, `trust.py` | golden Beta updates; floor rule |
+| R10 / HR4 follow Karthik, ignore others | `conditions.py` | spoofed From, missing/failed auth, unknown sender, loosening past limits, hard-rule requests, injection |
+| R11 evening email incl. quiet days | `report.py` | each section renders; quiet day explains why |
+| R12 dashboard, three views | `dashboard.py` | each view renders; family = portfolio × share; no secrets or email bodies in `site/` |
+| R13 / HR11 email only to squad_1 | `report.py` | refuses unset or any other recipient |
+| HR2 gate is final | `risk/gate.py`, `orders.py` | `submit()` rejects anything but `ApprovedOrders`; run_id re-check |
+| HR5 fail closed | every module | API failure, invalid or refused Claude output, unreadable conditions → no buys, exits still go |
+| HR6 once per slot | gate check 4 | second run with same run_id submits nothing; nothing sent while closed (Alpaca would queue it) |
+| HR8 numbers from code | numberGuard | invented number → template summary |
+| HR9 log everything | log writer | each module writes its jsonl; report built only from logs |
+| HR10 secrets | log writer, `dashboard.py` | redaction test; site scan test |
+| HALT | gate check 1, `report.py` | HALT present → no orders, `[HALTED]` subject |
+
+## 3. API check
+
+### 3.1 Anthropic
+Checked 11 Dec 2026 against the claude-api reference; the models table was cached 2026-11-03.
+- **Models.** `claude-sonnet-5-5` is current at $2 / $10 per million input / output tokens. `claude-haiku-5-5` is current at $0.10 / $0.50 for prompts up to 100K tokens.
+- **Structured output.** Use `client.messages.parse(..., output_format=<pydantic model>)`. Forced `tool_choice` returns a 400 on Sonnet 5.5, so use structured outputs, not forced tools.
+- **Thinking.** Sonnet 5.5 rejects `thinking: disabled`. Keep adaptive thinking and set `output_config.effort` explicitly: `medium` for proposals and email parsing, `low` for the summary. No sampling parameters.
+- **Refusals.** Check `stop_reason == "refusal"` before reading content, and treat a refusal as invalid output (one retry, then fail closed). Add server-side fallback: beta `server-side-fallback-2026-07-01` with `fallbacks="default"` (D24).
+- **Cost.** Taken from `response.usage`, with prices in `pilot.yaml`.
+- Docs: https://platform.claude.com/docs
+
+### 3.2 Alpaca (alpaca-py 0.45.0 on PyPI, needs Python ≥ 3.10)
+| Need | Call | Note |
+|---|---|---|
+| Trading client | `TradingClient(key, secret, paper=True)` | `url_override` exists and can redirect anywhere: never pass it, and fail if `APCA_API_BASE_URL` is set. |
+| Prove paper | no "is paper" field exists | Three checks, all required: the client's base URL is `https://paper-api.alpaca.markets` (attribute name checked against the installed SDK in S1); `account_number` starts with `PA` (heuristic); a live key is rejected by the paper host. UNCONFIRMED until S1 runs against the real account. |
+| Account | `get_account()` | `equity`, `cash`, `buying_power`, `trading_blocked`, `account_blocked` |
+| Clock / calendar | `get_clock()`; `get_calendar(GetCalendarRequest(start, end))` | Early closes show as an earlier `close`; compare, don't hard-code. Calendar request fields are UNCONFIRMED (the docs page returned a 404), so check in S1. |
+| Asset | `get_asset(sym)` | `tradable`, `status`, `fractionable` |
+| Buy | `MarketOrderRequest(symbol, notional=…, side=BUY, time_in_force=DAY, client_order_id=…)` | Notional and fractional orders are DAY-only, which matches SPEC. No minimum is documented. |
+| Sell | `close_position(sym)` or `MarketOrderRequest(qty=…)` | Use `close_position` for full exits; whether fractional qty sells are allowed is unclear in the docs. |
+| Find orders | `get_order_by_client_id(id)`; `get_orders(GetOrdersRequest(status=ALL, after=…))` | **No prefix filter**: filter today's orders by `client_order_id` prefix in code. A reused `client_order_id` is rejected (an extra idempotency guard; UNCONFIRMED). |
+| Fills | `Order.status`, `filled_qty`, `filled_avg_price` | strings or None, so cast. Paper gives a random partial fill about 10% of the time; handle `partially_filled`. |
+| Prices | `StockLatestTradeRequest`, `StockBarsRequest(feed=DataFeed.IEX)` | See §4. |
+| News | `NewsClient().get_news(NewsRequest(symbols="A,B", start, end, limit≤50))` | `symbols` is a comma string. Items have `id`, `headline`, `summary`, `url` (**nullable**: items without a URL can't be a trade reason), `symbols`, `source`, `created_at`. Sorted by `updated_at`. Whether it's Benzinga is UNCONFIRMED. |
+| Limits | 200 requests/min (trading), 200/min (data) | Back off on 429. |
+| Paper quirks | DAY orders sent while closed are queued (confirmed); wash-trade protection on back-to-back buy/sell of one symbol | Gate check 3 blocks sending while closed; `no_rebuy_days` helps with wash trades. The PDT rule is replaced (docs, 24 Nov 2026) and doesn't affect us. |
+| Paper accounts | Several per user from the dashboard; each has its own keys. Docs conflict on reset vs delete-and-recreate. | D16 (test + pilot accounts) works. |
+
+Sources: https://alpaca.markets/sdks/python/trading.html · https://docs.alpaca.markets/docs/orders-at-alpaca · https://docs.alpaca.markets/docs/paper-trading · https://docs.alpaca.markets/docs/about-market-data-api · https://docs.alpaca.markets/reference/news-3 · https://docs.alpaca.markets/docs/the-intraday-margin-rule · alpaca-py source on GitHub (client.py, models.py, enums.py, requests.py, news.py).
+
+### 3.3 News sources (tested 11 Dec 2026, ~09:30 UTC)
+| Source | Result | Use |
+|---|---|---|
+| **SEC submissions API** `data.sec.gov/submissions/CIK##########.json` | Worked. Has `tickers`, plus `filings.recent.items` with **8-K item numbers** (2.02 results, 1.01 material agreement, 5.02 officers…), and `acceptanceDateTime`. | **Primary.** Poll the ~500 universe CIKs each run at ≤ 8 req/s (about 70 s). Item numbers give the event type in code. The document URL is `sec.gov/Archives/edgar/data/{cik}/{accession}/{primaryDocument}`. |
+| SEC current-events Atom feed | 403 without a declared contact User-Agent | Optional trigger once `SEC_USER_AGENT` is set (D18). |
+| SEC archive document links | 403 to an undeclared script; public in a browser | The URL check must send the declared User-Agent. The assessors use browsers. |
+| **PR Newswire RSS** (`/rss/news-releases-list.rss`, `/rss/financial-services-latest-news/earnings-list.rss`) | Worked; fresh (6 minutes old). **No ticker field**: the ticker is in the text as "(NYSE: KEN)". About 20 items per feed. 3/3 links opened with no login. | **Second source.** Poll hourly (§1). Code extracts tickers with an exchange-prefix regex and keeps only universe matches. This conflicts with SPEC §4 (C7). |
+| GlobeNewswire RSS | 403 (Akamai bot block) on every feed | **Drop from v1** (C8). |
+| Business Wire RSS | Public feeds unconfirmed; site didn't respond | **Drop from v1** (C8). |
+| Alpaca news (§3.2) | Has a `symbols` field; `url` can be null | **Third source.** Not tested live yet (no keys). |
+| Federal Reserve RSS (`federalreserve.gov/feeds/press_all.xml` etc.) | Worked; links open | Macro context only. |
+| BLS calendar `.ics` | 403 | Skip in v1. |
+
+### 3.4 Gmail, GitHub Actions, Pages, Cloudflare
+- **Gmail.** IMAP is at `imap.gmail.com:993` (TLS) and SMTP at `smtp.gmail.com:465` (TLS) or `:587` (STARTTLS).
+  - App passwords need 2-Step Verification and are revoked if the account password changes. Google still offers them but "doesn't recommend" them, and its developer docs describe only OAuth. **Whether an app password works for IMAP and SMTP in 2026 is UNCONFIRMED: test it on Saturday in S6.** Fallback: OAuth XOAUTH2 with a refresh token (more setup).
+  - Personal accounts can send about 500 emails a day, which is plenty.
+- **Trusting `Authentication-Results`.** Take the **topmost** header whose authserv-id is exactly `mx.google.com`. Google strips forged copies that claim its own id.
+  - Require `dmarc=pass`, or `dkim=pass` with `header.d` equal to the From domain. Reject if neither is present.
+  - Never use `ARC-Authentication-Results`, and never regex over the whole message.
+  - The exact Gmail layout is UNCONFIRMED, so it is tested with real same-domain mail in S6.
+- **GitHub Actions schedule.** Runs can be delayed, and "some queued jobs may be dropped" under load. The top of the hour is busiest; our minutes (:30, :45, :25, :15, :05) already avoid it. The minimum interval is 5 minutes, times are UTC, and schedules run from the default branch only.
+- **Concurrency.** One running plus **one pending** per group, and a newer queued run cancels the pending one. `queue: max` allows up to 100 pending. → **Use `concurrency: {group: autopilot, cancel-in-progress: false, queue: max}`** so no job is cancelled by another (C4, D21).
+- **Commit-back.** Pushes made with `GITHUB_TOKEN` don't trigger other workflows, so there are no loops. Needs `permissions: contents: write`.
+- **`workflow_dispatch` via REST.** The fine-grained PAT needs only Actions: write on this repo.
+- **Pages.** Set the source to "GitHub Actions" and use `upload-pages-artifact@v4` + `deploy-pages@v4`. Site limit 1 GB; a deploy fails after 10 minutes. The build rate limit doesn't apply to custom workflows.
+- **Cloudflare Workers, free plan.** **5 cron triggers per account**: exactly our 5 trading jobs (report, open, midday, close, mark). Times are UTC, changes take up to 15 minutes to propagate, and precision is not guaranteed. → **Make the Worker the primary trigger for the 5 trading jobs and keep the GitHub schedule as backup**, with the inbox job on the GitHub schedule only (D21). Set it up by Saturday.
+
+## 4. Data plan
+- **Free plan feed: IEX only**, real-time. SIP is premium; whether DELAYED_SIP is free is UNCONFIRMED. Pass `feed=DataFeed.IEX` explicitly.
+- **Latest price** (gate checks 11 and 14, stops, take profit): the latest IEX trade. It is thin for some names, so fall back to the latest IEX quote midpoint. With no price, skip the buy; an exit still goes (a market order doesn't need our price).
+- **Prior close and 5-day change**: daily IEX bars. Their close is the last IEX trade, not the consolidated close, and can differ slightly. That's acceptable for the chase check and context; noted in the report footnote.
+- **History**: from 2016, which we don't need (no backtest). Split/dividend adjustment is irrelevant for 3-day holds.
+- **Equity marks**: from `get_account().equity` and positions at the mark run, not from bars.
+
+## 5. Models and cost
+Model IDs are confirmed (3.1). Build models per slice are in `CLAUDE.md`. Runtime: Sonnet 5.5 for proposals and email parsing, Haiku 5.5 for the summary (D12).
+Estimate: 3 proposal calls a day at about 15K input and 3K output tokens, which is 3 × (15K × $2 + 3K × $10) / 1M ≈ $0.18, plus about $0.05 for email parsing and the summary. That's **about $0.25 a day, under $2 for the pilot**. To be replaced by measured numbers after S3.
+
+## 6. Universe
+**Draft: `config/universe.draft-wikipedia.csv`.** It's 503 rows from https://en.wikipedia.org/wiki/List_of_S%26P_500_companies (page last edited 7 Dec 2026), dated 2026-12-11.
+
+**Checks passed:** no duplicate or empty symbols; all 11 GICS sectors spelled consistently; every row has a CIK; SPY is excluded.
+
+Sectors: Industrials 83, Financials 77, Information Technology 76, Health Care 59, Consumer Discretionary 48, Consumer Staples 33, Real Estate 30, Utilities 30, Materials 24, Communication Services 22, Energy 21.
+
+**Not trustworthy yet.** I renamed it so nothing loads it by mistake.
+- It was read through a summarising web fetch, not a file download.
+- Corteva (CTVA) is in the page's change log (added 6 Oct 2026) but missing from the table. CPB, CAG and CZR are also absent, unexplained.
+- Several 2026-era tickers can't be cross-checked from here: VMRK, MRSH, SKYD, HONA, FDXF, ECHO, P, Q, BNY.
+
+Changes in the last 3 months, per the page: +RKT −TECH (4 Dec), +SN −AES (2 Dec), +OKTA −KVUE (30 Oct), +TWLO −WBD and +CTVA (6 Oct), +VYLR (1 Oct), +BE −TAP, +P −TTD, +ILMN −BLDR (21 Sep).
+
+**How it becomes final (S1):**
+1. Preferably, with Saahil's OK, download the State Street SPY holdings file (the D1 source) and diff it against the draft.
+2. Check every symbol with Alpaca `get_asset` (active, tradable, fractionable).
+3. Check every CIK against the SEC submissions JSON's `tickers`.
+4. Saahil approves the diff. Only then is it saved as `config/universe.csv`.
+
+## 7. Hosting and scheduling (recommendation)
+- **Repo and dashboard.** Public GitHub repo, with the dashboard on GitHub Pages deployed by the workflow after each run (D10).
+- **Triggers.** A Cloudflare Worker with 5 crons calls `workflow_dispatch` for report, open, midday, close and mark. The GitHub `schedule` repeats each one about 5 minutes later as a backup, plus the hourly inbox and news job. Idempotency by `run_id` makes duplicates no-ops.
+- **Missed-run alarm.** The next job checks that the previous slot's run exists and puts a missing one at the top of the report. The mark run also checks the day's three trading runs.
+- **Concurrency.** `group: autopilot`, `cancel-in-progress: false`, `queue: max`.
+- **Commit-back.** `data/` with a pull-rebase-retry loop.
+
+## 8. Conflicts (none resolved silently)
+
+| # | Conflict | Recommendation |
+|---|---|---|
+| C1 | D1 names the State Street SPY holdings file. It's an Excel download, and downloads need your OK. | Draft from Wikipedia's "List of S&P 500 companies" (has GICS sector and CIK). If you approve the State Street download, I'll diff the two. |
+| C2 | Brief R5: no stock may *be* more than 10%. SPEC only checks at buy time. A 9% position can pass 10% between runs if it rises while the rest falls. | D19: at each run, a holding above 10% is sold down to 9.5% (a trim, not a completed trade). |
+| C3 | A public repo would publish `data/inbox.jsonl` (sender addresses and subjects of every email, including people other than Karthik) and Karthik's message bodies. | D20: commit only a message-id hash, the sender domain, authenticated yes/no, and the parsed change. Raw bodies stay out of git and the dashboard; the dashboard shows ignored emails as "1 email from example.com". |
+| C4 | One pending run per concurrency group; a newer queued run cancels the pending one, so the hourly inbox job could cancel a pending trading job. | D21: `queue: max` (§3.4). |
+| C5 | Tonight's session starts at 8:00 pm IST. S1 to S4 as written won't be built and approved by then. | D22: thin path tonight. Build S1 fully. Build the S4 order path (gate checks 1–4, 9–11, 13, 16–17, `submit`, fills, `positions.jsonl`). Add a minimal proposer using **Alpaca news only**. Run open then close live on the **test** account. Finish S2, S3, the rest of S4, and SEC and wire news on Saturday. |
+| C6 | SPEC §9 lets a typed email raise `max_weight` up to 0.20, loosening the brief's own 10% rule. | Keep, as approved (D8): Karthik owns the pilot's rules. The acknowledgement states the new cap. |
+| C7 | SPEC §4: "symbols … never from text". PR Newswire has no ticker field, only "(NYSE: XYZ)" in the text. | Allow a **code** regex for the exchange-prefixed pattern only, matched against the universe; never Claude. Amend SPEC §4. |
+| C8 | D2 lists GlobeNewswire and Business Wire. Both are blocked or unconfirmed. | v1 sources: SEC submissions (0.80), PR Newswire (0.70), Alpaca news (0.60), Fed RSS (context). Amend D2 and `sources.yaml`. |
+| C9 | An SEC filing has no `summary` field, only a document. | Code builds the summary from the 8-K item numbers and the first ~1,000 characters of the primary document's text. |
+| C10 | SPEC §3: "inbox" job hourly. PR Newswire caps its feed at about 20 items, so three sweeps a day would miss releases. | The hourly job also sweeps PR Newswire and stores items (§1). |
+
+## 9. Decision register
+D1 to D18 (SPEC §15): approved by Saahil, 11 Dec 2026.
+New, **approved by Saahil on 11 Dec 2026** (SPEC amended to match):
+- **D19** Trim rule for holdings above 10% (C2).
+- **D20** Public-data minimisation for email (C3).
+- **D21** Worker as the primary trigger, GitHub schedule as backup, `queue: max` (C4, §7).
+- **D22** Thin smoke-test path tonight, using Alpaca news only (C5).
+- **D23** Universe from Wikipedia instead of State Street (C1).
+- **D24** Server-side refusal fallback on Sonnet 5.5 calls (§3.1).
+- **D25** v1 sources: SEC submissions, PR Newswire, Alpaca news; Fed RSS as context; drop GlobeNewswire, Business Wire and BLS (C8).
+- **D26** Code regex for exchange-prefixed tickers in wire text (C7).
+- **D27** The hourly job also sweeps PR Newswire (C10).
+
+## 10. Top 5 risks
+1. **Runs that don't happen.** GitHub cron delays or drops; one missed close run breaks the 3-day rule. Mitigation: Worker plus GitHub triggers, windows covering an hour of delay, a missed exit sells at the next run, and a missed-run alarm in the report.
+2. **Gmail app-password login failing.** Google discourages app passwords, and if login fails the system can neither send nor read. Mitigation: test on Saturday morning; OAuth fallback ready; an alert through GitHub's own failure email.
+3. **Too few good events for 20 trades.** A mid-December week, S&P 500 names, a 0.55 score bar. Mitigation: SEC 8-Ks for 500 names, PR Newswire hourly, Alpaca news, three runs a day, pace on the dashboard. You decide any threshold change; it is never lowered automatically.
+4. **A cited link that doesn't open for the assessors.** Mitigation: an HTTP 200 check with a declared User-Agent; SEC and PR Newswire links are public in browsers; Alpaca items without a URL are never a reason.
+5. **Only one live session before the pilot.** If tonight slips, Monday's open is the first real order run. Mitigation: the D22 thin path tonight, strong mocks, and a Sunday checklist on a flat pilot account.
+
+Timeline: K0 is done now. Tonight is feasible only with the D22 thin path, and only if keys are in `.env` within about two hours.
+
+## 11. What I need from Saahil
+Needed **before tonight's smoke test**, which starts at 8:00 pm IST:
+1. **`.env`** in this folder with the **test** paper account's `ALPACA_API_KEY` and `ALPACA_SECRET_KEY`, plus `ANTHROPIC_API_KEY`. Copy `.env.example`; never paste keys into chat. Then I'll run the read-only account check (status, cash, buying power, clock, calendar for 14 to 18 Dec).
+2. **Yes or no on D22** (the thin path tonight) and **D19** (the trim rule). The other new decisions can wait for Saturday.
+3. **OK to install** Python 3.12 (through `uv`, already on this Mac; the system Python is 3.9 and alpaca-py needs ≥ 3.10) and the packages in CLAUDE.md's stack, into a local `.venv`.
+
+Needed **by Saturday**:
+4. The system's **Gmail account**: 2-Step Verification on, an app password, `EMAIL_ADDRESS` and `EMAIL_APP_PASSWORD` in `.env`.
+5. **`SEC_USER_AGENT`**: the name and contact address EDGAR will see (D18).
+6. A **public GitHub repo**. Creating and pushing it publishes the code, so I'll do it only on your go-ahead. You're signed in to `gh` as `saahil1209`.
+7. A **Cloudflare** account for the Worker triggers (D21), and a fine-grained GitHub token with Actions: write on this repo only, stored as a Worker secret by you.
+8. **Approval of `config/universe.csv`** (§6) and of D20, D21 and D23 to D27.
+
+Needed **by Sunday**:
+9. The **pilot** paper account, fresh and flat. Its keys go into GitHub Secrets (you add them), and you submit them through the course form yourself.
+
+## Environment (installed 11 Dec 2026)
+- Python 3.12.15 in `.venv` via `uv sync`. Versions are locked in `uv.lock`: alpaca-py 0.45.0, anthropic 2.20.0, pandas 3.1.2, pydantic 2.14.4, pyyaml 6.0.4, httpx 0.29.0, feedparser 6.0.14, jinja2 3.1.6, pytest 9.2.0.
+- Checked against the installed SDK source:
+  - `TradingClient` stores its URL in `client._base_url`. `paper=True` selects `BaseURL.TRADING_PAPER` = `https://paper-api.alpaca.markets` unless `url_override` is passed. alpaca-py does not read `APCA_API_BASE_URL` (no reference in its source).
+  - `GetCalendarRequest` fields: `start`, `end`, `date_type`.
+  - `GetOrdersRequest` has no `client_order_id` filter (fields: status, limit, after, until, direction, nested, side, symbols). Prefix filtering is done in code, as planned.
+  - `MarketOrderRequest` has `qty`, `notional`, `time_in_force` and `client_order_id`.
+  - `anthropic` 2.20.0 has `messages.parse(output_format=…, output_config=…)` and `beta.messages.parse`. The server-side fallback goes on the beta path.
+
+## Build log
+| When (IST) | Slice | Model | Note |
+|---|---|---|---|
+| 11 Dec | K0 | Opus 5.5, high | No switch needed: session already on Opus 5.5 |
+| 11 Dec | S1 | Sonnet 5.5, medium | Planned switch per CLAUDE.md |
+
+## S1 foundation (12 Dec 2026, Sonnet 5.5 medium)
+- Built: config.py (pydantic, extra keys forbidden, cross-checks, active conditions overlay), clients.py (paper=True literal, host and account-number check, APCA_API_BASE_URL refused), logs.py (redacting JSONL, cost logger), halt.py, schedule.py, market.py, run.py (all modes; trading jobs are stubs).
+- 123 tests pass. Not yet run against a real Alpaca account: no .env.
+- Decision D28 (needs approval): limits.yaml sets tighten-only ceilings (loosest = pilot.yaml default) for max_per_sector, max_new_per_run, max_new_buys_per_day, stop_loss_pct, take_profit_pct, min_score, because SPEC D8 only gives ceilings for six fields.
+- Fixed a wrong test value: the report window 08:00 to 09:25 ET starts at 13:00 UTC, not 13:30.
+- An already-ran slot is one whose runs.jsonl record has status done or stub. Errors can retry.

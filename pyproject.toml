@@ -1,0 +1,30 @@
+[project]
+name = "autopilot"
+version = "0.2.0"
+description = "Anchorline news pilot: a news-driven trading system on an Alpaca paper account"
+requires-python = ">=3.11"
+dependencies = [
+    "alpaca-py>=0.45",
+    "anthropic",
+    "pandas",
+    "pydantic>=2",
+    "pyyaml",
+    "httpx",
+    "feedparser",
+    "jinja2",
+    "python-dotenv",
+]
+
+[dependency-groups]
+dev = ["pytest", "pytest-cov"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/autopilot"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
