@@ -31,3 +31,10 @@ def test_buys_today_counts_only_todays_submitted_buys():
 def test_whole_share_symbols_come_from_alpaca_asset_info():
     broker = SimpleNamespace(asset_info=lambda s: AssetInfo(tradable=True, fractionable=s != "BRK.A"))
     assert whole_share_symbols(broker, ["AAPL", "BRK.A"]) == frozenset({"BRK.A"})
+
+
+def test_universe_rows_carry_the_cik_and_tolerate_a_missing_one(tmp_path):
+    from autopilot.trading import UniverseRow, load_universe_rows
+    path = tmp_path / "u.csv"
+    path.write_text("symbol,name,gics_sector,cik,source,date\nAAPL,Apple,Information Technology,320193,x,d\nNEW,New,Energy,,x,d\n")
+    assert load_universe_rows(path) == (UniverseRow("AAPL", "Information Technology", 320193), UniverseRow("NEW", "Energy", None))

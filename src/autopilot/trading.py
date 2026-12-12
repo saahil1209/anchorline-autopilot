@@ -5,6 +5,7 @@ Used by dry-run now; the trading jobs use the same path from S5 on.
 from __future__ import annotations
 
 import csv
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Sequence
@@ -25,12 +26,29 @@ CALENDAR_LOOKBACK_DAYS = 14
 CALENDAR_LOOKAHEAD_DAYS = 14
 
 
-def load_universe(path: Path) -> dict[str, str]:
-    """symbol -> GICS sector. A missing file means an empty universe: no buys are possible."""
+@dataclass(frozen=True)
+class UniverseRow:
+    symbol: str
+    sector: str
+    cik: int | None
+
+
+def load_universe_rows(path: Path) -> tuple[UniverseRow, ...]:
+    """Rows of universe.csv. A missing file means an empty universe: no buys are possible."""
     if not path.exists():
-        return {}
-    rows = csv.DictReader(path.read_text().splitlines())
-    return {r["symbol"].strip(): (r.get("gics_sector") or r.get("sector") or "").strip() for r in rows if r.get("symbol")}
+        return ()
+    rows = []
+    for r in csv.DictReader(path.read_text().splitlines()):
+        if not r.get("symbol"):
+            continue
+        cik = (r.get("cik") or "").strip()
+        rows.append(UniverseRow(r["symbol"].strip(), (r.get("gics_sector") or r.get("sector") or "").strip(), int(cik) if cik.isdigit() else None))
+    return tuple(rows)
+
+
+def load_universe(path: Path) -> dict[str, str]:
+    """symbol -> GICS sector."""
+    return {row.symbol: row.sector for row in load_universe_rows(path)}
 
 
 def peak_equity(equity_rows: Sequence[dict], starting: float, current: float) -> float:

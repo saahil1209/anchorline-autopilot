@@ -244,3 +244,14 @@ Needed **by Sunday**:
   7. close rows carry proposal_id, entry_date and sector, for trust updates.
   Also: a trim that sells the whole holding now frees its slot in the gate.
 - Open, accepted: the drawdown sell-all uses our logged quantities, even when reconciliation fails. A sell larger than Alpaca's position would be rejected by Alpaca and reported in `unsold`. spy_return on close rows stays null until S7 adds the benchmark prices.
+
+## S2 news and trust (12 Dec 2026, Sonnet 5.5 high)
+- Built: news/{item,sec,prnewswire,alpaca_news,fed,store,collect}.py and trust.py. 306 tests. No orders, no Claude call. dry-run prints 24 hours of items by source with symbols and link status, the drop counts and the trust table. It fetches live and logs nothing.
+- Live check (Sat 12 Dec): SEC submissions for about 500 CIKs at 8 per second, with the declared User-Agent: 200s, 17 filings in 24 hours, all links 200. The whole dry-run took 3 min 25 s. A trading run must budget about 70 s for SEC plus link checks.
+- Dedupe rule (my own, SPEC didn't define one): two items are one event when they share a symbol, are under 6 hours apart, and their headline words (minus stop words) have Jaccard overlap of at least 0.5, or they share a URL. A SEC filing and a wire release about the same news will usually NOT merge (different headline words), so corroboration is understated; that errs toward fewer buys. Rejected: fuzzy or embedding matching (more code, harder to test).
+- Symbols never come from headline text. PR Newswire is the one exception, as designed (D26): the exchange-prefixed pattern "(NYSE: XYZ)" or "(Nasdaq: XYZ)" only; OTC and bare tickers are ignored.
+- Link check: HTTP 200 over https, with the declared User-Agent; SEC links one at a time at 8 per second. Live finding: many Alpaca items link to sites that answer scripts with 403 (Morningstar, GlobeNewswire); a browser-style User-Agent did not help. Those items can never be a reason. Rejected: spoofing a browser User-Agent.
+- Live finding for S3: Alpaca's `symbols` field sometimes holds a US ticker for a foreign company with the same letters (Abitare In S.p.A. tagged ABT, Directa SIM tagged D), and index-rebalance stories list many tickers. The proposer prompt must tell Claude to SKIP unless the headline is about the tagged company, and the item's own company name must match the universe name.
+- Only 1 in-universe PR Newswire item in 24 hours (Saturday). Expect more on weekdays.
+- trust.py is pure. Tie = loss. Counts replay from data/trust.jsonl. Updating it from closed trades is wired at the mark run in S7/S8, since SPY returns are needed (spy_return is still null on close rows).
+- Not wired yet: the trading jobs do not call collect() (S3/S5 will), and news.jsonl is written only by write_items().

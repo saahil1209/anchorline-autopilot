@@ -61,7 +61,7 @@ def _print_dry_run(cfg: AppConfig, account, conditions, data_dir: Path) -> None:
         print(f"  {name}: {value}")
 
 
-def run(job: str, *, root: Path, env: Mapping[str, str], now: datetime, trading_client=None) -> RunResult:
+def run(job: str, *, root: Path, env: Mapping[str, str], now: datetime, trading_client=None, news_report=None) -> RunResult:
     redactor = Redactor(env)
 
     def fail(message: str, code: int) -> None:
@@ -137,6 +137,12 @@ def run(job: str, *, root: Path, env: Mapping[str, str], now: datetime, trading_
             return RunResult("error", EXIT_ERROR, "gate_preview", run_id)
         if alert:
             print(alert, file=sys.stderr)
+        if news_report is not None:
+            try:
+                print("\n".join(news_report(cfg, env, now, data_dir)))
+            except Exception as exc:  # noqa: BLE001 - dry-run reports, never trades
+                fail(f"news report failed: {type(exc).__name__}: {exc}", EXIT_ERROR)
+                return RunResult("error", EXIT_ERROR, "news_report", run_id)
         return RunResult("done", EXIT_OK, reason, run_id)
 
     extra = {"alert": alert} if alert else {}
@@ -152,7 +158,8 @@ def main(argv: list[str] | None = None) -> None:
         env = {**dotenv_values(env_file), **os.environ}
     else:
         env = dict(os.environ)
-    result = run(args.job, root=ROOT, env=env, now=datetime.now(timezone.utc))
+    from .news.collect import news_dry_run
+    result = run(args.job, root=ROOT, env=env, now=datetime.now(timezone.utc), news_report=news_dry_run)
     sys.exit(result.exit_code)
 
 
