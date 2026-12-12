@@ -25,12 +25,47 @@ def test_outside_the_window_exits_quietly_without_touching_the_broker(project, c
     assert runs(project) == []
 
 
-def test_in_window_trading_job_is_a_stub_that_places_nothing(project):
+def fake_services(**kw):
+    from job_helpers import services
+    built = services(**kw)
+    return lambda cfg, env, client: built
+
+
+def test_in_window_trading_job_runs_the_pipeline_and_records_the_run(project):
     client = FakeTradingClient(trading_days={MON})
-    result = run("open", root=project, env=env_with_secrets(), now=MON_OPEN, trading_client=client)
-    assert (result.status, result.exit_code, result.run_id) == ("stub", 0, "2026-12-14-open")
+    result = run("open", root=project, env=env_with_secrets(), now=MON_OPEN, trading_client=client, services=fake_services())
+    assert (result.status, result.exit_code, result.run_id) == ("done", 0, "2026-12-14-open")
     assert "submit_order" not in client.calls
-    assert [r["status"] for r in runs(project)] == ["stub"]
+    row = runs(project)[0]
+    assert row["status"] == "done" and row["mode"] == "normal" and row["orders"] == 0
+
+
+@pytest.mark.parametrize("pin", [None, "PA3SOMEONEELSE"])
+def test_a_missing_or_wrong_account_pin_sends_nothing(project, pin, capsys):
+    env = {k: v for k, v in env_with_secrets().items() if k != "ALPACA_ACCOUNT_NUMBER"} | ({"ALPACA_ACCOUNT_NUMBER": pin} if pin else {})
+    client = FakeTradingClient(trading_days={MON})
+    called = []
+    result = run("open", root=project, env=env, now=MON_OPEN, trading_client=client,
+                 services=lambda *a: called.append(1))
+    assert (result.status, result.exit_code, result.reason) == ("error", 2, "account_pin") and called == []
+    assert "ALPACA_ACCOUNT_NUMBER" in capsys.readouterr().err
+
+
+def test_dry_run_reports_the_account_pin(project, capsys):
+    client = FakeTradingClient(trading_days={MON})
+    env = {k: v for k, v in env_with_secrets().items() if k != "ALPACA_ACCOUNT_NUMBER"}
+    run("dry-run", root=project, env=env, now=MON_OPEN, trading_client=client)
+    assert "account pin: ALPACA_ACCOUNT_NUMBER is not set" in capsys.readouterr().out
+
+
+def test_a_services_failure_is_an_error_and_sends_nothing(project):
+    client = FakeTradingClient(trading_days={MON})
+
+    def broken(*a):
+        raise RuntimeError("data client down")
+
+    result = run("open", root=project, env=env_with_secrets(), now=MON_OPEN, trading_client=client, services=broken)
+    assert (result.status, result.reason) == ("error", "services") and "submit_order" not in client.calls
 
 
 @pytest.mark.parametrize("job,now", [("report", None), ("mark", None)])
@@ -74,10 +109,10 @@ def test_non_paper_account_exits_and_nothing_is_sent(project):
 def test_unreadable_conditions_mean_exits_only_not_a_crash(project):
     (project / "data" / "conditions.jsonl").write_text("{not json\n")
     client = FakeTradingClient(trading_days={MON})
-    result = run("open", root=project, env=env_with_secrets(), now=MON_OPEN, trading_client=client)
-    assert result.status == "stub"
-    assert result.reason.startswith("exits_only")
-    assert "conditions" in runs(project)[0]["alert"]
+    result = run("open", root=project, env=env_with_secrets(), now=MON_OPEN, trading_client=client, services=fake_services())
+    assert result.status == "done" and result.exit_code == 1 and "conditions unreadable" in result.reason
+    row = runs(project)[0]
+    assert row["mode"] == "exits_only" and any("conditions" in e for e in row["errors"])
 
 
 def test_errors_are_logged_and_printed_without_secrets(project, capsys):

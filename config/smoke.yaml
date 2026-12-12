@@ -1,0 +1,5 @@
+# S5 smoke test only (Mon 14 Dec 2026, 09:31 ET, by hand). TEMPORARY: delete this file and commit the removal
+# once the smoke test passes (PROMPTS S5 gate). Never read by the pilot's jobs.
+account_env: ALPACA_TEST_ACCOUNT_NUMBER   # the smoke test refuses to run unless the connected account is this one
+data_dir: data/smoke                       # kept apart from the pilot's data/*.jsonl
+shares: 1                                  # buy one share's worth, then sell it in the same session

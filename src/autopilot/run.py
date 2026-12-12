@@ -61,7 +61,35 @@ def _print_dry_run(cfg: AppConfig, account, conditions, data_dir: Path) -> None:
         print(f"  {name}: {value}")
 
 
-def run(job: str, *, root: Path, env: Mapping[str, str], now: datetime, trading_client=None, news_report=None) -> RunResult:
+def account_pin_problem(env: Mapping[str, str], account, name: str = "ALPACA_ACCOUNT_NUMBER") -> str | None:
+    """Orders go only to the account named in .env (or GitHub Secrets). Unset or different means no orders."""
+    expected = (env.get(name) or "").strip()
+    if not expected:
+        return f"{name} is not set: set it to the paper account number before any order can be sent"
+    if str(account.account_number) != expected:
+        return f"connected account {account.account_number} is not {name} ({expected}): no orders sent"
+    return None
+
+
+def _trading(cfg: AppConfig, job: str, run_id: str, now: datetime, account, conditions, data_dir: Path, log: JsonlLog, svc,
+             alert: str | None, fail) -> RunResult:
+    from .jobs import run_trading_job
+    report = run_trading_job(cfg, job=job, run_id=run_id, now=now, account=account, conditions=conditions, data_dir=data_dir,
+                             log=log, svc=svc, in_window=True)
+    errors = ([alert] if alert else []) + list(report.errors)
+    for line in report.gate_lines:
+        print(line)
+    for message in errors:
+        fail(f"ERROR {message}", EXIT_ERROR)
+    for message in report.warnings:
+        print(f"warning: {message}", file=sys.stderr)
+    _record(log, run_id, job, report.status, mode=report.mode, orders=len(report.orders), errors=errors, warnings=list(report.warnings))
+    code = EXIT_OK if report.status == "done" and not errors else EXIT_ERROR
+    return RunResult(report.status, code, "; ".join(errors), run_id)
+
+
+def run(job: str, *, root: Path, env: Mapping[str, str], now: datetime, trading_client=None, news_report=None,
+        services=None) -> RunResult:
     redactor = Redactor(env)
 
     def fail(message: str, code: int) -> None:
@@ -106,6 +134,13 @@ def run(job: str, *, root: Path, env: Mapping[str, str], now: datetime, trading_
                 _record(log, run_id, job, "error", error=message)
             return RunResult("error", EXIT_ERROR, "account", run_id)
         assert_paper(client, account)
+        pin = account_pin_problem(env, account)
+        if job == "dry-run":
+            print(f"account pin: {pin or 'ok'}")
+        elif job in TRADING_JOBS and pin:
+            fail(pin, EXIT_CONFIG)
+            _record(log, run_id, job, "error", error=pin)
+            return RunResult("error", EXIT_CONFIG, "account_pin", run_id)
 
         if job != "dry-run":
             try:
@@ -144,6 +179,17 @@ def run(job: str, *, root: Path, env: Mapping[str, str], now: datetime, trading_
                 fail(f"news report failed: {type(exc).__name__}: {exc}", EXIT_ERROR)
                 return RunResult("error", EXIT_ERROR, "news_report", run_id)
         return RunResult("done", EXIT_OK, reason, run_id)
+
+    if job in TRADING_JOBS:
+        from .jobs import build_services
+        try:
+            svc = (services or build_services)(cfg, env, client)
+        except Exception as exc:  # noqa: BLE001 - without services nothing can be sent; say so loudly
+            message = f"services: {type(exc).__name__}: {exc}"
+            fail(message, EXIT_ERROR)
+            _record(log, run_id, job, "error", error=message)
+            return RunResult("error", EXIT_ERROR, "services", run_id)
+        return _trading(cfg, job, run_id, now, account, conditions, data_dir, log, svc, alert, fail)
 
     extra = {"alert": alert} if alert else {}
     _record(log, run_id, job, "stub", reason=reason, **extra)

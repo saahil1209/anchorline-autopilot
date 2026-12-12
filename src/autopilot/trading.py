@@ -31,6 +31,7 @@ class UniverseRow:
     symbol: str
     sector: str
     cik: int | None
+    name: str = ""
 
 
 def load_universe_rows(path: Path) -> tuple[UniverseRow, ...]:
@@ -42,7 +43,8 @@ def load_universe_rows(path: Path) -> tuple[UniverseRow, ...]:
         if not r.get("symbol"):
             continue
         cik = (r.get("cik") or "").strip()
-        rows.append(UniverseRow(r["symbol"].strip(), (r.get("gics_sector") or r.get("sector") or "").strip(), int(cik) if cik.isdigit() else None))
+        rows.append(UniverseRow(r["symbol"].strip(), (r.get("gics_sector") or r.get("sector") or "").strip(), int(cik) if cik.isdigit() else None,
+                                (r.get("name") or "").strip()))
     return tuple(rows)
 
 
