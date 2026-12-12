@@ -220,3 +220,27 @@ Needed **by Sunday**:
 - Decision D28 (needs approval): limits.yaml sets tighten-only ceilings (loosest = pilot.yaml default) for max_per_sector, max_new_per_run, max_new_buys_per_day, stop_loss_pct, take_profit_pct, min_score, because SPEC D8 only gives ceilings for six fields.
 - Fixed a wrong test value: the report window 08:00 to 09:25 ET starts at 13:00 UTC, not 13:30.
 - An already-ran slot is one whose runs.jsonl record has status done or stub. Errors can retry.
+
+## S4 exits, gate and orders (12 Dec 2026, Opus 5.5 high)
+- Build log: switched to Opus 5.5 high for S4 (per the table; the slice touches the gate and orders).
+- Built: state.py, exits.py, sizing.py, risk/gate.py, broker.py (AlpacaBroker adapter), orders.py, trading.py (gate preview). 230 tests, 97% coverage. Broker calls are mocked in tests; dry-run reads the real account and submits nothing.
+- ApprovedOrders: the constructor needs a private token, and submit() also checks the object is in the gate's registry of issued approvals and removes it (one use, even if refused). A dataclasses.replace() copy is refused. Rejected: a signed hash of the orders (more code, same protection inside one process).
+- Only broker.py calls Alpaca's submit_order, and only orders.py calls broker.submit (AST tests).
+- Daily loss compares equity with Alpaca's last_equity (previous close). Peak equity = max(starting 100,000, equity.jsonl, current).
+- no_rebuy_days: a buy is blocked while fewer than no_rebuy_days trading days have passed since the sell. With 1, a symbol sold today cannot be bought again today, but can be tomorrow.
+- Buys that fail check 10 (cash) are rejected, not shrunk to fit. Rejected: partial sizing (smaller positions, more complexity).
+- Halt file present: no orders at all, exits included (CLAUDE.md halt switch). The drawdown breach (check 6) sells everything, then writes data/HALT.
+- Fractionable assets buy by dollars; others buy whole shares rounded down; trims of whole-share holdings round up to whole shares.
+- A partial fill of a full sell is logged as "reduce"; the rest stays held and the same rule sells it at the next run.
+- Live quotes are not wired yet (S5): without a quote, stop/take-profit/trim are skipped and every buy fails check 14. Time-based exits still work.
+- S5 plan (approved 12 Dec): the live smoke test is a 1-share buy and sell on the TEST account on Mon 14 Dec at 09:31 ET (8:01 pm IST), before the pilot's 09:45 open run. If it fails, the pilot's first run is held to exits only.
+- Review (independent reviewer, 12 Dec): 7 findings, none critical, all fixed with tests:
+  1. broker errors while polling or cancelling no longer abort the run or lose fills (orders.py _refresh/_cancel);
+  2. after a timeout cancel, polling continues for `cancel_grace_s` (10 s) so a late fill is recorded;
+  3. a drawdown halt whose sells don't fully fill names the unsold symbols in data/HALT and logs an alert (to be shown at the top of the report);
+  4. a submit that errors is looked up by client_order_id, since Alpaca may have accepted it;
+  5. trims use whole shares for non-fractionable holdings (asset info fetched for holdings);
+  6. gate_preview takes in_window from the caller and counts today's buys from orders.jsonl;
+  7. close rows carry proposal_id, entry_date and sector, for trust updates.
+  Also: a trim that sells the whole holding now frees its slot in the gate.
+- Open, accepted: the drawdown sell-all uses our logged quantities, even when reconciliation fails. A sell larger than Alpaca's position would be rejected by Alpaca and reported in `unsold`. spy_return on close rows stays null until S7 adds the benchmark prices.

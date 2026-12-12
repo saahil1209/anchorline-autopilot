@@ -109,6 +109,8 @@ def test_dry_run_prints_the_paper_account_status_and_no_secrets(project, capsys)
     assert "ACTIVE" in out and "100,000.00" in out
     assert "HALT: none" in out
     assert "max_weight" in out
+    assert "gate mode: blocked (market is closed)" in out or "gate mode: normal" in out
+    assert "no orders" in out
     assert not any(secret in out for secret in SECRETS)
     assert "submit_order" not in client.calls
 

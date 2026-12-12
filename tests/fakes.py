@@ -34,8 +34,16 @@ class FakeTradingClient:
             raise self.account_error
         return SimpleNamespace(
             account_number=self._account_number, status="ACTIVE", equity="100000", cash="100000",
-            buying_power="200000", trading_blocked=False, account_blocked=False,
+            buying_power="200000", last_equity="100000", trading_blocked=False, account_blocked=False,
         )
+
+    def get_all_positions(self):
+        self.calls.append("get_all_positions")
+        return []
+
+    def get_orders(self, request):
+        self.calls.append("get_orders")
+        return []
 
     def get_clock(self):
         self.calls.append("get_clock")

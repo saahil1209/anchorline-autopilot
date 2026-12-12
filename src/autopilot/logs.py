@@ -10,7 +10,7 @@ from typing import Any, Callable, Mapping
 from .config import ConfigError, ModelPrice
 
 REDACTED = "[REDACTED]"
-SECRET_ENV_VARS = ("ALPACA_API_KEY", "ALPACA_SECRET_KEY", "ANTHROPIC_API_KEY", "EMAIL_APP_PASSWORD")
+SECRET_ENV_VARS = ("ALPACA_API_KEY", "ALPACA_SECRET_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "EMAIL_APP_PASSWORD")
 MIN_SECRET_LENGTH = 6
 _KEY_SHAPES = (re.compile(r"sk-ant-[A-Za-z0-9_\-]{8,}"),)
 _STREAM = re.compile(r"^[a-z][a-z_]*$")

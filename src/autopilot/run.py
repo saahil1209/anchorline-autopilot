@@ -18,6 +18,7 @@ from .config import AppConfig, ConditionsError, ConfigError, load_active_conditi
 from .halt import halt_reason, is_halted
 from .logs import JsonlLog, Redactor
 from .market import is_trading_day, market_is_open
+from .trading import gate_preview
 from .schedule import JOBS, TRADING_JOBS, check_slot, make_run_id, to_et
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -127,6 +128,13 @@ def run(job: str, *, root: Path, env: Mapping[str, str], now: datetime, trading_
 
     if job == "dry-run":
         _print_dry_run(cfg, account, conditions, data_dir)
+        try:
+            result = gate_preview(cfg, client, account, data_dir, now, job=job, run_id=run_id, conditions=conditions,
+                                  in_window=True)  # dry-run has no window
+            print("\n".join(result.lines()))
+        except Exception as exc:  # noqa: BLE001 - dry-run reports, never trades
+            fail(f"gate preview failed: {type(exc).__name__}: {exc}", EXIT_ERROR)
+            return RunResult("error", EXIT_ERROR, "gate_preview", run_id)
         if alert:
             print(alert, file=sys.stderr)
         return RunResult("done", EXIT_OK, reason, run_id)
