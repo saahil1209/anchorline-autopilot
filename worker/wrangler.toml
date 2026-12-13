@@ -1,0 +1,13 @@
+# Cloudflare Worker: the primary trigger for the five trading-day jobs (SPEC D21). It only asks GitHub to start the workflow.
+name = "autopilot-trigger"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[triggers]
+crons = ["30 13 * * 1-5", "45 14 * * 1-5", "30 17 * * 1-5", "25 20 * * 1-5", "15 21 * * 1-5"]
+
+[vars]
+GITHUB_REPO = "saahil1209/anchorline-autopilot"
+GITHUB_REF = "main"
+WORKFLOW_FILE = "autopilot.yml"
+# GITHUB_TOKEN is a Worker secret (a fine-grained token with Actions: write on this repo only). Never put it in this file.

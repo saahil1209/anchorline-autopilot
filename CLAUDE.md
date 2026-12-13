@@ -98,7 +98,7 @@ config/families.csv       # 14 families: id, label, share
 src/autopilot/
   clients.py              # Alpaca + Gemini clients, paper-only assertion
   config.py               # pydantic models; active conditions = pilot.yaml + applied changes
-  news/                   # sec.py, prnewswire.py, alpaca_news.py, fed.py, store.py (normalise, dedupe, URL check)
+  news/                   # sec.py, prnewswire.py, alpaca_news.py, fed.py, store.py (normalise, dedupe, URL check), sweep.py (D36)
   llm.py                  # Gemini REST client: structured output, retries, cost logging
   market_data.py          # quotes and 5-day changes from Alpaca (IEX feed)
   evals.py                # runs evals/*.jsonl against the real model
@@ -119,12 +119,14 @@ src/autopilot/
   charts.py  fmt.py       # SVG line charts; shared number formats
   templates/              # report and dashboard Jinja2 templates
   run.py                  # entry point: report | open | midday | close | mark | inbox | dry-run
+  trigger.py              # cron expression -> job; the one schedule list (workflow, Worker, tests)
 prompts/propose.md  prompts/conditions.md  prompts/summary.md   # versioned prompts
 evals/propose_cases.jsonl  evals/conditions_cases.jsonl          # labelled cases
 data/                     # runs, news, proposals, gate, orders, positions, equity, trust, inbox, conditions, costs (.jsonl), HALT
 site/                     # built dashboard (deploy output, not committed)
 tests/
 docs/SPEC.md  docs/PROMPTS.md  docs/DESIGN.md  docs/REVIEW.md
-.github/workflows/autopilot.yml
+.github/workflows/autopilot.yml   # crons, dispatch, commit data back, deploy Pages
+scripts/commit_data.sh    # retrying commit of data/ after each run
 worker/                   # Cloudflare Worker crons, primary trigger (D21)
 ```

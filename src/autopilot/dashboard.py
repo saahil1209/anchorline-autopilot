@@ -198,3 +198,25 @@ def build_site(cfg: AppConfig, data_dir: Path, out_dir: Path, *, now: datetime, 
         path.write_text(html, encoding="utf-8")
         written.append(path)
     return written
+
+
+def main() -> None:
+    """python -m autopilot.dashboard: rebuild site/ from data/. Used by the workflow after every run."""
+    import os
+    import sys
+    from datetime import timezone
+
+    from .config import load_config
+
+    root = Path(__file__).resolve().parents[2]
+    env = dict(os.environ)
+    secrets = [v for k, v in env.items() if v and any(w in k for w in ("KEY", "SECRET", "PASSWORD", "TOKEN"))]
+    try:
+        build_site(load_config(root), root / "data", root / "site", now=datetime.now(timezone.utc), secrets=secrets)
+    except Exception as exc:  # noqa: BLE001 - the old site stays up; the workflow reports the failure
+        print(f"dashboard build failed: {type(exc).__name__}: {exc}", file=sys.stderr)
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

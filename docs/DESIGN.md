@@ -326,3 +326,48 @@ Needed **by Sunday**:
 - **Dashboard.** Only named fields are rendered, never raw log rows, and the build scans every page for key-shaped strings and the run's secret values and writes nothing if one is found. Charts are inline SVG with one point per run (not scaled by clock time, so nights and weekends do not flatten the line). Family A is the representative family (D11); its numbers are the portfolio's times the 1/14 share, including the trades in plain words.
 - Gate status: local phone preview of the report and the Karthik page from fixture data checked at 375 px wide. Real report from smoke data and live pages on GitHub Pages remain for Monday and S8.
 
+## S8 schedule, deploy and hardening (13 Dec 2026)
+
+- Build log: S8 on Sonnet 5.5 high, per the table.
+- Docs checked 13 Dec: GitHub concurrency `queue: max` (up to 100 pending runs, valid only with `cancel-in-progress: false`; the default keeps one pending run and cancels the older) at docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency; scheduled runs can be delayed or dropped under load, worst at the start of an hour (docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule, from a summary: wording not read verbatim). The inbox cron is `5 * * * *`, off the hour mark.
+- **One schedule list.** `trigger.py` holds every cron expression. Tests check that the workflow's crons equal it, the Worker's `wrangler.toml` holds exactly the five primaries, every cron falls inside its job's window in December (EST), each trading job has a duplicate ten minutes after the primary, and the dispatch modes equal `schedule.JOBS`.
+- **Workflow** (`.github/workflows/autopilot.yml`): schedule plus `workflow_dispatch` with every mode; queueing concurrency; 20-minute job limit; secrets only from GitHub Secrets; the commit-back, dashboard build and site upload steps run even when the job step failed (`if: always()`); the Pages `deploy` job is `continue-on-error`, so a deploy failure cannot fail or hide a run. Commit-back is `scripts/commit_data.sh`: pull-rebase and push with five retries, tested against a racing push and an unreachable remote.
+- **Worker** (`worker/`): five crons call `workflow_dispatch` with three attempts and backoff; five tests under `node --test`. GitHub's own schedule remains the backup, and a double start is harmless (D21).
+- **Timeouts.** `run.main` sets a 60 s socket default (alpaca-py has no connect timeout); httpx clients already carry 20 to 180 s; the workflow job stops at 20 minutes; the order fill wait is `fill_timeout_seconds`.
+- **PR Newswire sweep (D27, D36)** was missing: added, with tests.
+
+### Hardening matrix
+
+| Case | What happens | Evidence |
+|---|---|---|
+| Alpaca down (account, calendar, quotes) | Account or calendar failure: run recorded as error, nothing placed, alert email. Quote failure: no buys, time exits still run | `test_jobs` (calendar, quote failure), `test_run` (account error); outage seen live on 12 Dec during maintenance |
+| Report while Alpaca is down | The report job reads only `data/` and Gemini, so it still sends | `test_run::test_the_report_job_sends_one_email...` runs with no broker |
+| Gemini down or over quota | No buys, exits go through; the report uses the template summary; the inbox parse leaves the mail unseen for the next check | `test_jobs` model failure, `test_report` fallbacks, `test_inbox` parse failure |
+| EDGAR or a wire feed down | The source is dropped and named in the run's warnings; the other sources carry on. Whole news failure: exits only | `test_news_collect`, `test_jobs` news failure, `test_ops` sweep warning |
+| Timeouts | Socket cap, httpx timeouts, `timeout-minutes`, fill timeout | `test_ops::test_the_network_timeout...`, `test_trigger::test_runs_queue_instead_of_cancelling_and_cannot_hang`, `test_orders` |
+| Partial fills | Recorded as filled; unfilled sells are cancelled and block the buys that needed the cash | `test_orders` (partial fills, unfilled sell, fill during cancel) |
+| A symbol halted mid-hold | A DAY market sell cannot fill: it is cancelled and logged as an error (alert email), the position stays in `positions.jsonl` so reconciliation holds, and the next run's exit rule still matches because the time limit is date-based. **Manual check:** not testable against a real halt; confirmed by reading the unfilled-sell path | `test_orders` unfilled sell; `test_jobs` time exit for a position past its limit |
+| A missed run | The 3-day exit uses dates, not run counts, so the next run sells an overdue position; the next report lists the missed run | `test_jobs::test_a_quote_failure_blocks_buys_but_time_exits_still_run` (position already past its limit), `test_report_data` missed runs |
+| A late cron start | Inside the window it runs; after the window it exits quietly and shows as missed. Windows are at least 10 minutes past every trigger | `test_schedule`, `test_trigger` windows |
+| Two triggers for one slot | Second does nothing (run_id), and the orders layer blocks a repeated run_id | `test_run::test_a_slot_that_already_ran...`, `test_jobs` same run id, `test_trigger` duplicates, `queue: max` |
+| Gmail login failure | Inbox check returns an error, conditions stay as they were; trading runs carry on with a warning | `test_ops` (both) |
+| Cannot send the report or an alert | Report: recorded as error, retried at the next trigger. Alert: printed, result unchanged | `test_run` |
+| Dashboard build fails | Recorded as an error on the mark run, old site stays, ledger and trust stand; a page with a secret is never written | `test_ops`, `test_dashboard` |
+| Pages deploy fails | `deploy` job is `continue-on-error`; the run stays green | `test_trigger` |
+| Data push races or fails | Rebase and retry five times, then exit 1 and the run shows red | `test_ops` commit-script tests |
+| GitHub drops a scheduled run | The Worker is primary, GitHub's two schedules back it up | D21; **manual check** during the first live slot |
+
+### Go-live checklist (Sun 13 Dec)
+
+Not ticked until seen. Status when this section was written:
+
+- [ ] Public repo created and pushed (needs Saahil's go-ahead; history scanned: only test fakes match key patterns, `.env` never tracked)
+- [ ] GitHub Secrets and the `DASHBOARD_URL` variable set from the PILOT account (needs the pilot keys, Gmail app password)
+- [ ] Pilot account flat, no open orders, account number pinned
+- [ ] Pages enabled, dashboard URL opens signed out
+- [ ] Worker deployed with its GitHub token; one test dispatch seen in Actions
+- [ ] Dry-run of every mode in Actions on the pilot account (trading jobs exit quietly: market closed)
+- [ ] Emailed test change acknowledged, then reverted, conditions log reset to empty
+- [ ] Repo URL opens signed out
+- [ ] `data/` and the conditions log are clean for the pilot
+

@@ -371,7 +371,7 @@ No backtest: the model may already know what happened after any past news, so a 
   - `concurrency: {group: autopilot, cancel-in-progress: false, queue: max}`, so no queued run is cancelled by a newer one (D21);
   - commits `data/` back after each run;
   - builds and deploys the dashboard after each run.
-- Secrets: `ALPACA_API_KEY`, `ALPACA_SECRET_KEY`, `ANTHROPIC_API_KEY`, `EMAIL_ADDRESS`, `EMAIL_APP_PASSWORD`, `REPORT_TO`, `CONDITIONS_FROM`, `SEC_USER_AGENT`.
+- Secrets: `ALPACA_API_KEY`, `ALPACA_SECRET_KEY`, `ALPACA_ACCOUNT_NUMBER`, `GEMINI_API_KEY`, `EMAIL_ADDRESS`, `EMAIL_APP_PASSWORD`, `REPORT_TO`, `CONDITIONS_FROM`, `SEC_USER_AGENT` (GitHub Secrets), and the repository variable `DASHBOARD_URL`. The Worker holds one secret, `GITHUB_TOKEN` (fine-grained, Actions: write on this repo only). (D29 replaced `ANTHROPIC_API_KEY`.)
 - Two paper accounts (D16): a test account for building and the smoke test, and a clean pilot account for 14 to 18 Dec whose keys are submitted. The pilot account must be flat with no open orders before submission.
 - During the window: no code changes except fixes for failures. Each fix is logged in `docs/DESIGN.md` with its time and reason.
 
@@ -424,3 +424,5 @@ All approved by Saahil on 11 Dec 2026, as recommended. Changing one needs his ap
 | D33 | The mark run does the ledger work | Mark closes finished trades into `data/trades.jsonl` with SPY over the hold, writes trust updates, closing prices (`marks.jsonl`) and an equity row, then rebuilds the site; Fri 18 it also sends the final report (run id `YYYY-MM-DD-final`) |
 | D34 | SPY over a hold | Every trading and mark run stores SPY's latest price in its `equity` row; a trade's SPY return is the exit run's price over the entry run's. If either is missing the trade is logged without a win or loss and does not move trust |
 | D35 | The report needs no broker | The report job reads only `data/` and Gemini, so it still goes out when Alpaca is down. Trading and mark failures and halts send a short alert straight away |
+| D36 | PR Newswire sweep stores items for the trading runs | The hourly inbox job stores universe items from the feed (`proposed: false`); every trading run adds stored, not-yet-proposed items to what it collects, so items that roll off the ~20-item feed are still proposed (D27) |
+| D37 | Duplicate triggers and the schedule file | `src/autopilot/trigger.py` is the one list of cron expressions; the workflow, the Worker and the pilot windows are tested against it |

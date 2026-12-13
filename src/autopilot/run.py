@@ -158,10 +158,10 @@ def _failure_detail(data_dir: Path, env: Mapping[str, str], result: RunResult) -
 
 
 def run(job: str, *, root: Path, env: Mapping[str, str], now: datetime, trading_client=None, news_report=None,
-        services=None, inbox=None, llm=None, smtp=None) -> RunResult:
+        services=None, inbox=None, llm=None, smtp=None, sweep=None) -> RunResult:
     """One job, then an alert email if a trading or mark run failed or halted (alerts never change the result)."""
     result = _run(job, root=root, env=env, now=now, trading_client=trading_client, news_report=news_report, services=services,
-                  inbox=inbox, llm=llm, smtp=smtp)
+                  inbox=inbox, llm=llm, smtp=smtp, sweep=sweep)
     if job in (*TRADING_JOBS, "mark") and (result.status in ("error", "halted") or result.exit_code != EXIT_OK):
         from .mailbox import SmtpSender
         from .report import send_alert
@@ -174,7 +174,7 @@ def run(job: str, *, root: Path, env: Mapping[str, str], now: datetime, trading_
 
 
 def _run(job: str, *, root: Path, env: Mapping[str, str], now: datetime, trading_client=None, news_report=None,
-         services=None, inbox=None, llm=None, smtp=None) -> RunResult:
+         services=None, inbox=None, llm=None, smtp=None, sweep=None) -> RunResult:
     redactor = Redactor(env)
 
     def fail(message: str, code: int) -> None:
@@ -246,8 +246,15 @@ def _run(job: str, *, root: Path, env: Mapping[str, str], now: datetime, trading
         checked = _inbox_check(inbox, cfg, env, log, now, data_dir)
         for message in checked.errors:
             fail(f"ERROR {message}", EXIT_ERROR)
+        stored, warnings = 0, []
+        try:
+            from .news.sweep import run_sweep
+            stored = (sweep or run_sweep)(cfg, env, log, now)
+        except Exception as exc:  # noqa: BLE001 - the trading runs still collect the live feed; the sweep only adds older items
+            warnings.append(f"PR Newswire sweep: {type(exc).__name__}: {exc}")
+            print(redactor.text(f"warning: {warnings[-1]}"), file=sys.stderr)
         _record(log, run_id, job, "done", processed=checked.processed, applied=checked.applied, ignored=checked.ignored,
-                errors=list(checked.errors))
+                errors=list(checked.errors), swept=stored, warnings=warnings)
         return RunResult("done", EXIT_ERROR if checked.errors else EXIT_OK, "; ".join(checked.errors), run_id)
 
     inbox_warnings: tuple[str, ...] = ()
@@ -299,7 +306,17 @@ def _run(job: str, *, root: Path, env: Mapping[str, str], now: datetime, trading
     return RunResult("stub", EXIT_OK, reason, run_id)
 
 
+NETWORK_TIMEOUT_S = 60
+
+
+def apply_network_timeout(seconds: int = NETWORK_TIMEOUT_S) -> None:
+    """alpaca-py sets no connect timeout, so a dead connection would hang until the workflow's own limit. Cap every socket."""
+    import socket
+    socket.setdefaulttimeout(seconds)
+
+
 def main(argv: list[str] | None = None) -> None:
+    apply_network_timeout()
     args = build_parser().parse_args(argv)
     env_file = ROOT / ".env"
     if env_file.exists():

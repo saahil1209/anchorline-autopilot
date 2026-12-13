@@ -16,6 +16,7 @@ from .exits import plan_exits
 from .halt import is_halted
 from .logs import JsonlLog
 from .news.collect import CollectResult
+from .news.sweep import stored_unproposed
 from .news.store import BuildResult, build_events, write_items
 from .orders import last_sold, load_holdings, reconcile, submit
 from .propose import SymbolInput, load_prompt, run_proposals
@@ -93,7 +94,9 @@ def gather_proposals(cfg: AppConfig, *, run_id: str, now: datetime, holdings: Se
         return Proposed(errors=(f"news: {_err(exc)}",))
     warnings = tuple(f"news source {e.source}: {e.message}" for e in collected.errors)
     rows = {r.symbol: r for r in universe}
-    built = svc.check_links(build_events(collected.items, {s: r.sector for s, r in rows.items()}, now, cfg.pilot.news, seen_ids=_seen_ids(log)))
+    live_ids = {i.id for i in collected.items}
+    stored = [i for i in stored_unproposed(log, now, max_age_hours=cfg.pilot.news.max_age_hours) if i.id not in live_ids]   # D27 sweep, retries
+    built = svc.check_links(build_events((*collected.items, *stored), {s: r.sector for s, r in rows.items()}, now, cfg.pilot.news, seen_ids=_seen_ids(log)))
     event_items = list({i.id: i for e in built.events for i in e.items}.values())
     if not event_items:
         write_items(log, built.context, run_id=run_id)
