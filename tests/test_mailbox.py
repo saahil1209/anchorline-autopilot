@@ -36,3 +36,45 @@ def test_every_email_starts_with_halted_and_says_why_when_halted(tmp_path):
     send_report_mail(ENV, "Evening report", "Body", data_dir=tmp_path, smtp=smtp)
     msg = smtp.sent[0]
     assert msg["Subject"].startswith("[HALTED] ") and "drawdown 10.4% below peak" in msg.get_content()
+
+
+# ---- S8: the bot may share a mailbox with a person, so it only ever fetches mail from the conditions sender ----
+
+class _RecordingImap:
+    instances = []
+
+    def __init__(self, *a, **k):
+        self.calls = []
+        _RecordingImap.instances.append(self)
+
+    def login(self, *a):
+        self.calls.append(("login",))
+
+    def select(self, *a):
+        self.calls.append(("select", a))
+
+    def uid(self, *args):
+        self.calls.append(("uid", args))
+        return "OK", [b""]
+
+
+def _inbox(monkeypatch, env):
+    import autopilot.mailbox as mailbox
+    _RecordingImap.instances = []
+    monkeypatch.setattr(mailbox.imaplib, "IMAP4_SSL", _RecordingImap)
+    return mailbox.GmailInbox({"EMAIL_ADDRESS": "bot@example.com", "EMAIL_APP_PASSWORD": "abcdabcdabcdabcd", **env}), _RecordingImap.instances[-1]
+
+
+def test_the_inbox_only_searches_unseen_mail_from_the_conditions_sender(monkeypatch):
+    inbox, imap = _inbox(monkeypatch, {"CONDITIONS_FROM": "squad_1@pg27.mesaschool.co"})
+    inbox.fetch_unseen()
+    assert ("uid", ("search", None, "UNSEEN", "FROM", '"squad_1@pg27.mesaschool.co"')) in imap.calls
+
+
+@pytest.mark.parametrize("bad", ["", "   ", 'a@b.co" OR ALL "x', "two@a.co three@a.co", "no-at-sign"])
+def test_an_unset_or_odd_conditions_sender_means_the_inbox_is_not_read(monkeypatch, bad):
+    import autopilot.mailbox as mailbox
+    inbox, imap = _inbox(monkeypatch, {"CONDITIONS_FROM": bad})
+    with pytest.raises(mailbox.MailError):
+        inbox.fetch_unseen()
+    assert not any(c[0] == "uid" for c in imap.calls)

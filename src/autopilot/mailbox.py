@@ -18,6 +18,7 @@ from .halt import halt_reason, is_halted
 IMAP_HOST, IMAP_PORT = "imap.gmail.com", 993      # implicit TLS
 SMTP_HOST, SMTP_PORT = "smtp.gmail.com", 465      # implicit TLS
 TIMEOUT_S = 30
+SENDER_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 MAX_FETCH = 25                                    # per check; the rest wait for the next one
 _ADDRESS = re.compile(r"^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$")
 
@@ -94,9 +95,14 @@ class GmailInbox:
         self._imap = imaplib.IMAP4_SSL(IMAP_HOST, IMAP_PORT, timeout=TIMEOUT_S)
         self._imap.login(address, password)
         self._imap.select("INBOX")
+        self._sender = (env.get("CONDITIONS_FROM") or "").strip()
 
     def fetch_unseen(self) -> list[RawMessage]:
-        status, data = self._imap.uid("search", None, "UNSEEN")
+        """Only unseen mail whose From contains the conditions sender. The bot may share a mailbox with a person, so everything
+        else is never fetched, never marked read and never reported. check_sender still demands the exact address and a DKIM/DMARC pass."""
+        if not SENDER_RE.fullmatch(self._sender):
+            raise MailError("CONDITIONS_FROM must be one plain email address to read the inbox")
+        status, data = self._imap.uid("search", None, "UNSEEN", "FROM", f'"{self._sender}"')
         if status != "OK":
             raise MailError(f"IMAP search failed: {status}")
         out = []
