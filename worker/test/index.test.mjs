@@ -7,7 +7,7 @@ const noSleep = async () => {};
 
 test("five crons map to the five trading-day jobs", () => {
   assert.deepEqual(Object.values(MODES).sort(), ["close", "mark", "midday", "open", "report"]);
-  assert.equal(modeFor("45 14 * * 1-5"), "open");
+  assert.equal(modeFor("45 14 * * MON-FRI"), "open");
   assert.equal(modeFor("0 0 * * *"), null);
 });
 

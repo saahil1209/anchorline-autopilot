@@ -64,7 +64,8 @@ def test_the_duplicate_trigger_is_ten_minutes_after_the_primary():
 def test_the_worker_triggers_the_five_primary_slots_and_nothing_else():
     assert sorted(WORKER_CRONS.values()) == ["close", "mark", "midday", "open", "report"]
     for expr, job in WORKER_CRONS.items():
-        assert CRONS[expr] == job
+        assert CRONS[expr.replace("MON-FRI", "1-5")] == job          # same slot as GitHub's, in Cloudflare's weekday names
+        assert "1-5" not in expr and expr.endswith("MON-FRI")        # Cloudflare's 1 is Sunday: 1-5 would fire Sunday to Thursday
     toml = WRANGLER.read_text()
     assert sorted(re.findall(r'"([^"]+)"', toml.split("crons", 1)[1].split("]", 1)[0])) == sorted(WORKER_CRONS)
 

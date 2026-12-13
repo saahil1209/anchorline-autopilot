@@ -375,3 +375,7 @@ Not ticked until seen. Status when this section was written:
 
 Saahil chose to use his own address for the bot's mailbox. Chosen: filter the IMAP search to `UNSEEN FROM CONDITIONS_FROM`, so the rest of his mail is untouched. Rejected: reading all unseen mail (it would mark his mail read and send other people's sender/subject lines to `REPORT_TO`); using `squad_1` itself as the bot (its own reports would pass the sender check). Found while testing the login on 13 Dec: `EMAIL_ADDRESS` and `REPORT_TO` in `.env` were the same address. (An earlier note here said that address was `squad_1`; that was wrong. The Gmail connector showed the bot mailbox is Saahil's own `pg27.mesaschool.co` account, and the first test mail went to that account, not to `squad_1`.) Sender check code is unchanged, so the slice stayed on Sonnet 5.5.
 
+### Worker weekdays (13 Dec 2026, 20:40 UTC, before the test window)
+
+Found: the Worker dispatched `report`, `open`, `midday` and `close` on Sunday 13 Dec (four successful `workflow_dispatch` runs; none placed orders or sent mail). Cloudflare numbers weekdays from Sunday=1, so `1-5` meant Sunday to Thursday and Friday 18 Dec would have had no Worker trigger. Fixed: the Worker's crons use `MON-FRI`, redeployed (version 4f750bc0), and a test now rejects `1-5` in the Worker's crons. GitHub's own schedule keeps the standard `1-5`. Not yet seen: the first Monday trigger (13:30 UTC) arriving.
+

@@ -18,8 +18,10 @@ CRONS: dict[str, str] = {
     "5 * * * *": "inbox",
 }
 # The Cloudflare Worker fires the primaries (D21); GitHub's own schedule is the backup.
+# Cloudflare counts weekdays differently from GitHub (1 is Sunday there, Monday here), so "1-5" would fire Sunday to Thursday
+# and miss Friday. The Worker uses the named days, MON-FRI, which mean the same in both.
 WORKER_CRONS: dict[str, str] = {
-    "30 13 * * 1-5": "report", "45 14 * * 1-5": "open", "30 17 * * 1-5": "midday", "25 20 * * 1-5": "close", "15 21 * * 1-5": "mark",
+    "30 13 * * MON-FRI": "report", "45 14 * * MON-FRI": "open", "30 17 * * MON-FRI": "midday", "25 20 * * MON-FRI": "close", "15 21 * * MON-FRI": "mark",
 }
 
 
