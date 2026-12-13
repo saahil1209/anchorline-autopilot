@@ -45,17 +45,21 @@ def _one_line(text: str) -> str:
     return " ".join(str(text).split())
 
 
-def build_message(env: Mapping[str, str], subject: str, body: str, *, halted: str | None) -> EmailMessage:
+def build_message(env: Mapping[str, str], subject: str, body: str, *, halted: str | None, html: str | None = None, error: bool = False) -> EmailMessage:
     sender = (env.get("EMAIL_ADDRESS") or "").strip()
     if not _ADDRESS.match(sender):
         raise MailError("EMAIL_ADDRESS is not set to the system's Gmail address")
     msg = EmailMessage()
     msg["From"] = sender
     msg["To"] = report_to(env)
+    if error:
+        subject = f"[ERROR] {subject}"
     if halted is not None:
         subject, body = f"[HALTED] {subject}", f"HALTED: {halted or 'data/HALT exists'}. No orders are placed until Saahil removes it.\n\n{body}"
     msg["Subject"] = _one_line(subject)[:200]
     msg.set_content(body)
+    if html is not None:
+        msg.add_alternative(html, subtype="html")
     return msg
 
 
@@ -73,9 +77,10 @@ class SmtpSender:
             smtp.send_message(message, from_addr=self._address, to_addrs=[self._to])
 
 
-def send_report_mail(env: Mapping[str, str], subject: str, body: str, *, data_dir: Path, smtp=SmtpSender) -> None:
+def send_report_mail(env: Mapping[str, str], subject: str, body: str, *, data_dir: Path, smtp=SmtpSender, html: str | None = None,
+                     error: bool = False) -> None:
     halted = (halt_reason(data_dir) or "") if is_halted(data_dir) else None
-    message = build_message(env, subject, body, halted=halted)
+    message = build_message(env, subject, body, halted=halted, html=html, error=error)
     smtp(env).send(message)
 
 

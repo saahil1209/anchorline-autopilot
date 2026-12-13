@@ -1,0 +1,13 @@
+{% extends "base.html.j2" %}
+{% block body %}
+{% if o.halted %}<div class="card halt"><b>Halted:</b> {{ o.halted }}. No orders are placed until it is cleared.</div>{% endif %}
+<div class="card"><div class="muted">Status today</div><div class="big">{{ o.status }}</div></div>
+<div class="grid">
+<div class="card"><div class="muted">Equity</div><div class="big">{{ o.equity|usd }}</div></div>
+<div class="card"><div class="muted">Return since the start</div><div class="big {{ 'pos' if o.total_return_pct >= 0 else 'neg' }}">{{ o.total_return_pct|pct }}</div></div>
+<div class="card"><div class="muted">SPY over the same time</div><div class="big">{{ o.spy_return_pct|pct }}</div></div>
+<div class="card"><div class="muted">Completed trades</div><div class="big">{{ o.completed }} of {{ o.target }}</div></div>
+<div class="card"><div class="muted">Win rate (beat SPY)</div><div class="big">{{ o.win_rate }}</div></div>
+</div>
+<div class="card"><div class="muted">Best trade</div>{{ o.best }}<div class="muted" style="margin-top:8px">Worst trade</div>{{ o.worst }}</div>
+{% endblock %}

@@ -110,8 +110,14 @@ src/autopilot/
   mailbox.py              # Gmail IMAP read and SMTP send, only to REPORT_TO
   inbox.py                # sender check, parse, validate, apply, acknowledge (S6)
   evals_conditions.py     # the conditions eval
-  report.py               # evening email, numberGuard, alerts
-  dashboard.py            # static site: karthik, family, owner views
+  ledger.py               # read-only views over data/*.jsonl, shared by report and dashboard
+  report_data.py          # every report section, computed from the logs
+  numberguard.py          # numberGuard: numbers in Claude's summary must match the data
+  report.py               # evening email (HTML + text), summary with template fallback, alerts
+  mark.py                 # mark run: close trades with SPY over the hold, trust updates, marks
+  dashboard.py            # static site: karthik, family, owner views (Jinja2 + inline SVG)
+  charts.py  fmt.py       # SVG line charts; shared number formats
+  templates/              # report and dashboard Jinja2 templates
   run.py                  # entry point: report | open | midday | close | mark | inbox | dry-run
 prompts/propose.md  prompts/conditions.md  prompts/summary.md   # versioned prompts
 evals/propose_cases.jsonl  evals/conditions_cases.jsonl          # labelled cases

@@ -50,6 +50,10 @@ class JsonlLog:
         self._redactor = redactor
         self._clock = clock
 
+    @property
+    def directory(self) -> Path:
+        return self._dir
+
     def _path(self, stream: str) -> Path:
         if not _STREAM.match(stream):
             raise ValueError(f"invalid log stream name: {stream!r}")

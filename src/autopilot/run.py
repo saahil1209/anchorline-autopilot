@@ -97,8 +97,84 @@ def _trading(cfg: AppConfig, job: str, run_id: str, now: datetime, account, cond
     return RunResult(report.status, code, "; ".join(errors), run_id)
 
 
+def _llm_for(env: Mapping[str, str], llm):
+    if llm is not None:
+        return llm
+    from .clients import make_llm_client
+    try:
+        return make_llm_client(env)
+    except ConfigError:
+        return None                      # the report falls back to its template summary
+
+
+def _report_job(cfg: AppConfig, env, data_dir: Path, log: JsonlLog, now: datetime, run_id: str, fail, llm, smtp) -> RunResult:
+    from .mailbox import SmtpSender
+    from .report import deliver_report
+    try:
+        source = deliver_report(cfg, env, data_dir, log, now, llm=_llm_for(env, llm), smtp=smtp or SmtpSender, final=False, run_id=run_id)
+    except Exception as exc:  # noqa: BLE001 - not sent means not recorded as done, so the next trigger retries
+        message = f"report not sent: {type(exc).__name__}: {exc}"
+        fail(message, EXIT_ERROR)
+        _record(log, run_id, "report", "error", error=message)
+        return RunResult("error", EXIT_ERROR, message, run_id)
+    _record(log, run_id, "report", "done", summary_source=source)
+    return RunResult("done", EXIT_OK, "", run_id)
+
+
+def _mark_job(cfg: AppConfig, env, data_dir: Path, root: Path, log: JsonlLog, now: datetime, run_id: str, svc, fail, llm, smtp) -> RunResult:
+    from .dashboard import build_site
+    from .mailbox import SmtpSender
+    from .mark import run_mark
+    from .report import deliver_report
+    marked = run_mark(cfg, run_id=run_id, now=now, log=log, svc=svc)
+    errors, warnings = list(marked.errors), list(marked.warnings)
+    try:
+        build_site(cfg, data_dir, root / "site", now=now, secrets=[v for k, v in env.items() if v and any(w in k for w in ("KEY", "SECRET", "PASSWORD", "TOKEN"))])
+    except Exception as exc:  # noqa: BLE001 - the old site stays up; the next run rebuilds it
+        errors.append(f"dashboard: {type(exc).__name__}: {exc}")
+    today = to_et(now).date()
+    final_id = f"{today.isoformat()}-final"
+    if cfg.pilot.report.final_report and today == cfg.pilot.pilot.end and not _already_ran(log, final_id):
+        try:
+            source = deliver_report(cfg, env, data_dir, log, now, llm=_llm_for(env, llm), smtp=smtp or SmtpSender, final=True, run_id=final_id)
+            _record(log, final_id, "final", "done", summary_source=source)
+        except Exception as exc:  # noqa: BLE001
+            errors.append(f"final report not sent: {type(exc).__name__}: {exc}")
+            _record(log, final_id, "final", "error", error=errors[-1])
+    for message in errors:
+        fail(f"ERROR {message}", EXIT_ERROR)
+    for message in warnings:
+        print(f"warning: {message}", file=sys.stderr)
+    _record(log, run_id, "mark", "done", trades_closed=marked.trades_closed, trust_updates=marked.trust_updates, errors=errors, warnings=warnings)
+    return RunResult("done", EXIT_ERROR if errors else EXIT_OK, "; ".join(errors), run_id)
+
+
+def _failure_detail(data_dir: Path, env: Mapping[str, str], result: RunResult) -> str:
+    """What the run recorded about its failure (already scrubbed of keys by the log), else the short reason."""
+    rows = [r for r in JsonlLog(data_dir, Redactor(env)).read("runs") if r.get("run_id") == result.run_id]
+    row = rows[-1] if rows else {}
+    problems = list(row.get("errors") or ([row["error"]] if row.get("error") else []))
+    return "; ".join(problems) or result.reason
+
+
 def run(job: str, *, root: Path, env: Mapping[str, str], now: datetime, trading_client=None, news_report=None,
-        services=None, inbox=None) -> RunResult:
+        services=None, inbox=None, llm=None, smtp=None) -> RunResult:
+    """One job, then an alert email if a trading or mark run failed or halted (alerts never change the result)."""
+    result = _run(job, root=root, env=env, now=now, trading_client=trading_client, news_report=news_report, services=services,
+                  inbox=inbox, llm=llm, smtp=smtp)
+    if job in (*TRADING_JOBS, "mark") and (result.status in ("error", "halted") or result.exit_code != EXIT_OK):
+        from .mailbox import SmtpSender
+        from .report import send_alert
+        try:
+            send_alert(env, job=job, run_id=result.run_id, status=result.status, detail=_failure_detail(root / "data", env, result),
+                       data_dir=root / "data", smtp=smtp or SmtpSender)
+        except Exception as exc:  # noqa: BLE001 - the failure is already recorded; say that the alert could not go out
+            print(Redactor(env).text(f"alert not sent: {type(exc).__name__}: {exc}"), file=sys.stderr)
+    return result
+
+
+def _run(job: str, *, root: Path, env: Mapping[str, str], now: datetime, trading_client=None, news_report=None,
+         services=None, inbox=None, llm=None, smtp=None) -> RunResult:
     redactor = Redactor(env)
 
     def fail(message: str, code: int) -> None:
@@ -126,6 +202,9 @@ def run(job: str, *, root: Path, env: Mapping[str, str], now: datetime, trading_
             return RunResult("halted", EXIT_OK, "halt_file", run_id)
         if _already_ran(log, run_id):
             return RunResult("skipped", EXIT_OK, "already_ran", run_id)
+
+    if job == "report":                       # needs no broker: a report must still go out if Alpaca is down
+        return _report_job(cfg, env, data_dir, log, now, run_id, fail, llm, smtp)
 
     account = None
     if job != "inbox":
@@ -202,7 +281,7 @@ def run(job: str, *, root: Path, env: Mapping[str, str], now: datetime, trading_
                 return RunResult("error", EXIT_ERROR, "news_report", run_id)
         return RunResult("done", EXIT_OK, reason, run_id)
 
-    if job in TRADING_JOBS:
+    if job in TRADING_JOBS or job == "mark":
         from .jobs import build_services
         try:
             svc = (services or build_services)(cfg, env, client)
@@ -211,6 +290,8 @@ def run(job: str, *, root: Path, env: Mapping[str, str], now: datetime, trading_
             fail(message, EXIT_ERROR)
             _record(log, run_id, job, "error", error=message)
             return RunResult("error", EXIT_ERROR, "services", run_id)
+        if job == "mark":
+            return _mark_job(cfg, env, data_dir, root, log, now, run_id, svc, fail, llm, smtp)
         return _trading(cfg, job, run_id, now, account, conditions, data_dir, log, svc, alert, fail, inbox_warnings)
 
     extra = {"alert": alert} if alert else {}

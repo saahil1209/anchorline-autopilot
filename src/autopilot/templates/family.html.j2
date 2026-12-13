@@ -1,0 +1,12 @@
+{% extends "base.html.j2" %}
+{% block body %}
+<div class="card muted">{{ f.label }} holds a pro-rata share of one pooled paper portfolio: {{ '%.2f'|format(f.share * 100) }}% of everything the pilot owns.</div>
+<div class="grid">
+<div class="card"><div class="muted">Value of this share</div><div class="big">{{ f.value|usd }}</div></div>
+<div class="card"><div class="muted">Profit or loss</div><div class="big {{ 'pos' if f.pnl_usd >= 0 else 'neg' }}">{{ f.pnl_usd|usd }}</div><div class="muted">{{ f.pnl_pct|pct }}</div></div>
+</div>
+<h2>Value over time</h2><div class="card">{{ f.chart|safe }}</div>
+<h2>What happened</h2>
+{% for line in f.story %}<div class="card">{{ line.text }}{% if line.url %} <a href="{{ line.url }}">{{ line.headline or 'the news' }}</a>{% endif %}</div>
+{% else %}<div class="card muted">No trades yet.</div>{% endfor %}
+{% endblock %}

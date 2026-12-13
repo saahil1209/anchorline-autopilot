@@ -10,3 +10,4 @@ site/
 .coverage
 evals/results/propose_cache.json
 evals/results/conditions_cache.json
+sample/

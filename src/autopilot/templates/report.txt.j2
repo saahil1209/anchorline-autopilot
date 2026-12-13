@@ -1,0 +1,54 @@
+{{ subject }}
+Report for {{ as_of_ist }}. Paper money only.
+{% if d.alerts %}
+ALERTS
+{% for a in d.alerts %}! {{ a }}
+{% endfor %}{% endif %}
+NUMBERS
+Equity: {{ n.equity|usd }}
+Since last report: {{ n.change_since_report|usd }}
+Since the start: {{ n.total_return_pct|pct }}
+SPY since the start: {{ n.spy_return_pct|pct }}
+Pilot minus SPY: {{ n.vs_spy_pts|pts }}
+Completed trades: {{ n.completed_trades }} of {{ n.target_trades }}
+Cash: {{ '%.2f'|format(n.cash_pct) }}%
+
+TRADES SINCE THE LAST REPORT
+{% for t in d.trades_since %}{{ t.side|upper }} {{ t.symbol }} {{ t.amount|usd }} at {{ t.price|usd }} ({{ t.time_ist }})
+{% if t.side == 'buy' %}  Why: {{ t.reason }}
+  News: {{ t.headline }} via {{ t.source }}
+  {{ t.url }}
+{% else %}  Sold by rule: {{ t.rule }}
+{% endif %}{% else %}No orders were filled.
+{% endfor %}{% if d.quiet %}
+No trades because nothing passed the checks: {{ d.quiet.items_reviewed }} items reviewed across {{ d.quiet.symbols_considered }} symbols. Closest candidates:
+{% for c in d.quiet.top %}  {{ c.symbol }} ({{ c.action }}{% if c.score is not none %}, score {{ '%.2f'|format(c.score) }}{% endif %}): {{ c.why }}
+{% endfor %}{% endif %}
+EARLIER TRADES
+{% for c in d.closed %}{{ c.symbol }} closed: {{ c.pnl_usd|usd }} ({{ c.pnl_pct|pct }}), SPY over the hold {{ c.spy_pct|pct }}, sold by {{ c.rule }}
+{% endfor %}{% for p in d.open_positions %}{{ p.symbol }} open, day {{ p.days_held }}: {{ p.pnl_usd|usd }} ({{ p.pnl_pct|pct }}), sell by {{ p.sell_by|day }}
+{% endfor %}{% if not d.closed and not d.open_positions %}None yet.
+{% endif %}
+SOURCES
+{% for s in d.sources %}{{ s.source }}: trust {{ '%.2f'|format(s.trust) }} ({{ '%+.2f'|format(s.change) }}), {{ s.wins }} wins, {{ s.losses }} losses
+{% endfor %}
+CONDITIONS
+{% for k, v in d.conditions.in_force.items() %}{{ k }}: {{ v }}
+{% endfor %}{% for r in d.conditions.restrictions %}restriction: {{ r }}
+{% endfor %}{% for c in d.conditions.changes %}change received: {{ c }}
+{% endfor %}{% for dom, count in d.conditions.ignored.items() %}ignored: {{ count }} email(s) from {{ dom }}
+{% endfor %}
+NEXT SESSION
+{% for p in d.due_next %}Sell {{ p.symbol }} (day {{ p.days_held }}, {{ p.pnl_pct|pct }}).
+{% else %}No positions are due to be sold.
+{% endfor %}
+SUMMARY
+{{ summary }}
+
+RUN HEALTH
+{% for r in d.health.runs %}{{ r.job }}: {{ r.status }} ({{ r.time_ist }})
+{% endfor %}{% for m in d.health.missed %}missed: {{ m }}
+{% endfor %}Claude cost yesterday: {{ d.health.cost_yesterday|usd(4) }}
+Claude cost in total: {{ d.health.cost_total|usd(4) }}
+{% if dashboard_url %}Dashboard: {{ dashboard_url }}
+{% endif %}

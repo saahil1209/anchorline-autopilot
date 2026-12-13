@@ -68,13 +68,126 @@ def test_a_services_failure_is_an_error_and_sends_nothing(project):
     assert (result.status, result.reason) == ("error", "services") and "submit_order" not in client.calls
 
 
-@pytest.mark.parametrize("job,now", [("report", None), ("mark", None)])
-def test_report_and_mark_modes_run_as_stubs_in_their_windows(project, job, now):
+MAIL_ENV = {**env_with_secrets(), "EMAIL_ADDRESS": "autopilot@gmail.com", "EMAIL_APP_PASSWORD": "abcdabcdabcdabcd",
+            "REPORT_TO": "squad_1@pg27.mesaschool.co"}
+
+
+def pilot_world(project):
+    import shutil
+    from fakes import REPO
+    from report_helpers import make_pilot
+    shutil.copytree(REPO / "prompts", project / "prompts")
+    make_pilot(project)
+
+
+def summary_llm():
+    import json
+    from job_helpers import ScriptedLlm
+    return ScriptedLlm(json.dumps({"summary": "One position was bought and one sold since the last report."}))
+
+
+def test_the_report_job_sends_one_email_to_report_to_without_touching_the_broker(project):
+    from mail_helpers import FakeSmtp
+    from report_helpers import AS_OF
+    pilot_world(project)
+    smtp = FakeSmtp()
+    env = {k: v for k, v in MAIL_ENV.items() if not k.startswith("ALPACA")}
+    result = run("report", root=project, env=env, now=AS_OF, trading_client=None, llm=summary_llm(), smtp=smtp)
+    assert (result.status, result.exit_code, result.run_id) == ("done", 0, "2026-12-16-report")
+    msg, = smtp.sent
+    assert msg["To"] == MAIL_ENV["REPORT_TO"] and "Anchorline pilot, Wed 16 Dec" in msg["Subject"] and msg.get_body(("html",)) is not None
+    assert runs(project)[-1]["summary_source"] == "claude"
+    again = run("report", root=project, env=env, now=AS_OF, trading_client=None, llm=summary_llm(), smtp=smtp)
+    assert again.reason == "already_ran" and len(smtp.sent) == 1
+
+
+def test_a_report_that_cannot_be_sent_is_an_error_and_can_be_retried(project):
+    from mail_helpers import FakeSmtp
+    from report_helpers import AS_OF
+    pilot_world(project)
+    env = {k: v for k, v in MAIL_ENV.items() if k != "REPORT_TO"}
+    smtp = FakeSmtp()
+    result = run("report", root=project, env=env, now=AS_OF, trading_client=None, llm=summary_llm(), smtp=smtp)
+    assert (result.status, result.exit_code) == ("error", 1) and smtp.sent == [] and runs(project)[-1]["status"] == "error"
+    retry = run("report", root=project, env=MAIL_ENV, now=AS_OF, trading_client=None, llm=summary_llm(), smtp=smtp)
+    assert retry.status == "done" and len(smtp.sent) == 1
+
+
+def test_the_report_survives_a_model_outage_with_the_template_summary(project):
+    from job_helpers import ScriptedLlm
+    from mail_helpers import FakeSmtp
+    from report_helpers import AS_OF
+    pilot_world(project)
+    smtp = FakeSmtp()
+    run("report", root=project, env=MAIL_ENV, now=AS_OF, trading_client=None, llm=ScriptedLlm(error=RuntimeError("quota")), smtp=smtp)
+    assert runs(project)[-1]["summary_source"] == "template" and "Equity is $100,400.00" in smtp.sent[0].get_body(("plain",)).get_content()
+
+
+def test_the_mark_job_records_the_day_and_rebuilds_the_site(project):
     from datetime import datetime, timezone
-    when = {"report": datetime(2026, 12, 14, 13, 30, tzinfo=timezone.utc), "mark": datetime(2026, 12, 14, 21, 15, tzinfo=timezone.utc)}[job]
+    from mail_helpers import FakeSmtp
+    pilot_world(project)
+    when = datetime(2026, 12, 16, 21, 15, tzinfo=timezone.utc)
+    smtp = FakeSmtp()
+    client = FakeTradingClient(trading_days={when.date()})
+    result = run("mark", root=project, env=MAIL_ENV, now=when, trading_client=client, services=fake_services(), smtp=smtp, llm=summary_llm())
+    assert (result.status, result.exit_code, result.run_id) == ("done", 0, "2026-12-16-mark")
+    assert (project / "site" / "owner" / "index.html").exists() and smtp.sent == []             # no report mid-pilot
+
+
+def test_friday_marks_send_the_final_report_once(project):
+    from datetime import datetime, timezone
+    from mail_helpers import FakeSmtp
+    pilot_world(project)
+    when = datetime(2026, 12, 18, 21, 15, tzinfo=timezone.utc)
+    smtp = FakeSmtp()
+    client = FakeTradingClient(trading_days={when.date()})
+    run("mark", root=project, env=MAIL_ENV, now=when, trading_client=client, services=fake_services(), smtp=smtp, llm=summary_llm())
+    assert len(smtp.sent) == 1 and "FINAL" in smtp.sent[0]["Subject"]
+    run("mark", root=project, env=MAIL_ENV, now=when.replace(minute=40), trading_client=client, services=fake_services(), smtp=smtp, llm=summary_llm())
+    assert len(smtp.sent) == 1
+
+
+def test_a_failed_trading_run_sends_an_error_alert_to_report_to(project):
+    from mail_helpers import FakeSmtp
+    smtp = FakeSmtp()
     client = FakeTradingClient(trading_days={MON})
-    result = run(job, root=project, env=env_with_secrets(), now=when, trading_client=client)
-    assert result.status == "stub"
+
+    def broken(*a):
+        raise RuntimeError("no services")
+
+    result = run("open", root=project, env=MAIL_ENV, now=MON_OPEN, trading_client=client, services=broken, smtp=smtp)
+    assert result.status == "error"
+    msg, = smtp.sent
+    assert msg["To"] == MAIL_ENV["REPORT_TO"] and msg["Subject"].startswith("[ERROR] ") and "open" in msg["Subject"] and "no services" in msg.get_content()
+
+
+def test_a_halted_run_sends_a_halted_alert(project):
+    from mail_helpers import FakeSmtp
+    create_halt(project / "data", "drawdown 10.4% below peak")
+    smtp = FakeSmtp()
+    run("open", root=project, env=MAIL_ENV, now=MON_OPEN, trading_client=FakeTradingClient(trading_days={MON}), smtp=smtp)
+    assert smtp.sent[0]["Subject"].startswith("[HALTED] ") and "drawdown 10.4% below peak" in smtp.sent[0].get_content()
+
+
+def test_skipped_and_clean_runs_send_no_alert(project):
+    from mail_helpers import FakeSmtp
+    smtp = FakeSmtp()
+    client = FakeTradingClient(trading_days={MON})
+    run("open", root=project, env=MAIL_ENV, now=MON_NIGHT, trading_client=client, smtp=smtp)
+    run("open", root=project, env=MAIL_ENV, now=MON_OPEN, trading_client=client, services=fake_services(), smtp=smtp)
+    assert smtp.sent == []
+
+
+def test_an_alert_that_cannot_be_sent_never_changes_the_result(project):
+    from mail_helpers import FakeSmtp
+
+    def broken(*a):
+        raise RuntimeError("no services")
+
+    env = {k: v for k, v in MAIL_ENV.items() if k != "REPORT_TO"}
+    result = run("open", root=project, env=env, now=MON_OPEN, trading_client=FakeTradingClient(trading_days={MON}), services=broken, smtp=FakeSmtp())
+    assert (result.status, result.reason) == ("error", "services")
 
 
 def test_inbox_mode_runs_without_the_broker_and_records_counts(project):

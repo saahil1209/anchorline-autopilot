@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ title }} · Anchorline pilot</title>
+<style>
+:root{--ink:#1c2330;--muted:#5a6577;--line:#e3e7ee;--bg:#f4f5f7;--accent:#1a56db}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
+.wrap{max-width:760px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:8px 0 2px}h2{font-size:14px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:26px 0 8px}
+.card{background:#fff;border-radius:10px;padding:12px 14px;margin:8px 0;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.big{font-size:30px;font-weight:650;line-height:1.2}.muted{color:var(--muted);font-size:14px}.pos{color:#137333}.neg{color:#b3261e}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+a{color:var(--accent);word-break:break-word}nav a{margin-right:14px}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted);font-weight:600}
+.legend{font-size:13px;color:var(--muted)}.key{margin-right:12px}.key i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px}
+.halt{background:#fff1f0;border-left:4px solid #d93025}
+</style></head><body><div class="wrap">
+<nav><a href="{{ root }}">Home</a><a href="{{ root }}karthik/">Karthik</a><a href="{{ root }}family/">Family</a><a href="{{ root }}owner/">Owner</a></nav>
+<h1>{{ title }}</h1>
+<div class="muted">Last updated {{ updated }}. Paper money only: a test with pretend dollars.</div>
+{% block body %}{% endblock %}
+</div></body></html>

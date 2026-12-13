@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ subject }}</title>
+<style>
+body{margin:0;background:#f4f5f7;color:#1c2330;font:16px/1.5 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
+.wrap{max-width:600px;margin:0 auto;padding:16px}
+h1{font-size:19px;margin:0 0 4px} h2{font-size:15px;text-transform:uppercase;letter-spacing:.04em;color:#5a6577;margin:24px 0 8px}
+.card{background:#fff;border-radius:10px;padding:12px 14px;margin:8px 0;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.alert{background:#fff1f0;border-left:4px solid #d93025}.muted{color:#5a6577;font-size:14px}
+.kv{display:block;margin:2px 0}.kv b{display:inline-block;min-width:150px}
+.pos{color:#137333}.neg{color:#b3261e}a{color:#1a56db;word-break:break-word}
+</style></head><body><div class="wrap">
+<h1>{{ subject }}</h1>
+<div class="muted">Report for {{ as_of_ist }}. Paper money only.</div>
+{% if d.alerts %}<h2>Alerts</h2>{% for a in d.alerts %}<div class="card alert">{{ a }}</div>{% endfor %}{% endif %}
+
+<h2>Numbers</h2><div class="card">
+<span class="kv"><b>Equity</b> {{ n.equity|usd }}</span>
+<span class="kv"><b>Since last report</b> {{ n.change_since_report|usd }}</span>
+<span class="kv"><b>Since the start</b> {{ n.total_return_pct|pct }}</span>
+<span class="kv"><b>SPY since the start</b> {{ n.spy_return_pct|pct }}</span>
+<span class="kv"><b>Pilot minus SPY</b> {{ n.vs_spy_pts|pts }}</span>
+<span class="kv"><b>Completed trades</b> {{ n.completed_trades }} of {{ n.target_trades }}</span>
+<span class="kv"><b>Cash</b> {{ '%.2f'|format(n.cash_pct) }}%</span></div>
+
+<h2>Trades since the last report</h2>
+{% for t in d.trades_since %}<div class="card"><b>{{ t.side|upper }} {{ t.symbol }}</b> {{ t.amount|usd }} at {{ t.price|usd }} <span class="muted">({{ t.time_ist }})</span><br>
+{% if t.side == 'buy' %}{{ t.reason }}<br>{% if t.url %}<a href="{{ t.url }}">{{ t.headline or t.url }}</a> <span class="muted">via {{ t.source }}</span>{% endif %}
+{% else %}Sold by rule: {{ t.rule }}{% endif %}</div>
+{% else %}<div class="card muted">No orders were filled.</div>{% endfor %}
+{% if d.quiet %}<div class="card"><b>No trades because</b> nothing passed the checks: {{ d.quiet.items_reviewed }} items reviewed across {{ d.quiet.symbols_considered }} symbols. Closest candidates:
+{% for c in d.quiet.top %}<div class="muted">{{ c.symbol }} ({{ c.action }}{% if c.score is not none %}, score {{ '%.2f'|format(c.score) }}{% endif %}): {{ c.why }}</div>{% endfor %}</div>{% endif %}
+
+<h2>Earlier trades</h2>
+{% for c in d.closed %}<div class="card"><b>{{ c.symbol }}</b> closed: {{ c.pnl_usd|usd }} ({{ c.pnl_pct|pct }}), SPY over the hold {{ c.spy_pct|pct }}
+<span class="muted">sold by {{ c.rule }}, {{ c.entry_date|day }} to {{ c.exit_date|day }}</span></div>{% endfor %}
+{% for p in d.open_positions %}<div class="card"><b>{{ p.symbol }}</b> open, day {{ p.days_held }}: {{ p.pnl_usd|usd }} ({{ p.pnl_pct|pct }})
+<span class="muted">sell by {{ p.sell_by|day }}</span></div>{% endfor %}
+{% if not d.closed and not d.open_positions %}<div class="card muted">None yet.</div>{% endif %}
+
+<h2>Sources</h2><div class="card">{% for s in d.sources %}<span class="kv"><b>{{ s.source }}</b> trust {{ '%.2f'|format(s.trust) }} ({{ '%+.2f'|format(s.change) }}), {{ s.wins }} wins, {{ s.losses }} losses</span>{% endfor %}</div>
+
+<h2>Conditions</h2><div class="card">
+{% for k, v in d.conditions.in_force.items() %}<span class="kv"><b>{{ k }}</b> {{ v }}</span>{% endfor %}
+{% for r in d.conditions.restrictions %}<span class="kv"><b>restriction</b> {{ r }}</span>{% endfor %}
+{% for c in d.conditions.changes %}<span class="kv"><b>change received</b> {{ c }}</span>{% endfor %}
+{% for dom, count in d.conditions.ignored.items() %}<span class="kv"><b>ignored</b> {{ count }} email(s) from {{ dom }}</span>{% endfor %}</div>
+
+<h2>Next session</h2>
+{% for p in d.due_next %}<div class="card">Sell {{ p.symbol }} (day {{ p.days_held }}, {{ p.pnl_pct|pct }}).</div>
+{% else %}<div class="card muted">No positions are due to be sold.</div>{% endfor %}
+
+<h2>Summary</h2><div class="card">{{ summary }}</div>
+
+<h2>Run health</h2><div class="card">
+{% for r in d.health.runs %}<span class="kv"><b>{{ r.job }}</b> {{ r.status }} <span class="muted">{{ r.time_ist }}</span></span>{% endfor %}
+{% for m in d.health.missed %}<span class="kv neg"><b>missed</b> {{ m }}</span>{% endfor %}
+<span class="kv"><b>Claude cost yesterday</b> {{ d.health.cost_yesterday|usd(4) }}</span>
+<span class="kv"><b>Claude cost in total</b> {{ d.health.cost_total|usd(4) }}</span>
+{% if dashboard_url %}<span class="kv"><a href="{{ dashboard_url }}">Open the dashboard</a></span>{% endif %}</div>
+</div></body></html>

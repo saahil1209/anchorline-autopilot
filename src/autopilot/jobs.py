@@ -144,13 +144,22 @@ def _account_state(cfg: AppConfig, account, log: JsonlLog) -> AccountState:
                         peak_equity=peak_equity(log.read("equity"), cfg.pilot.pilot.starting_equity, equity), is_paper=True)
 
 
-def _log_equity(log: JsonlLog, svc: Services, run_id: str, now: datetime) -> str | None:
+def _benchmark_price(svc: Services, symbol: str) -> float | None:
+    """SPY's latest price for the equity row (the report's vs-SPY numbers). Never blocks a run."""
+    try:
+        quote = svc.quotes([symbol]).get(symbol)
+    except Exception:  # noqa: BLE001
+        return None
+    return None if quote is None else (quote.latest or quote.prior_close)
+
+
+def _log_equity(log: JsonlLog, svc: Services, run_id: str, now: datetime, cfg_benchmark: str = "SPY") -> str | None:
     try:
         a = svc.account()
     except Exception as exc:  # noqa: BLE001
         return f"equity mark: {_err(exc)}"
     log.append("equity", {"run_id": run_id, "time": now.isoformat(), "equity": float(a.equity), "cash": float(a.cash),
-                          "last_equity": float(a.last_equity or a.equity)})
+                          "last_equity": float(a.last_equity or a.equity), "spy_price": _benchmark_price(svc, cfg_benchmark)})
     return None
 
 
@@ -207,7 +216,7 @@ def gate_and_submit(cfg: AppConfig, *, job, run_id, now, today, rows, holdings, 
     sent = submit(result.approved, run_id=run_id, broker=broker, log=log, holdings=holdings, now=now, data_dir=data_dir,
                   timeout_s=cfg.pilot.orders.fill_timeout_seconds, sleep=svc.sleep, monotonic=svc.monotonic)
     errors += list(sent.errors)
-    problem = _log_equity(log, svc, run_id, now)
+    problem = _log_equity(log, svc, run_id, now, cfg.pilot.benchmark)
     if problem:
         warnings.append(problem)
     return JobReport("done", result.mode, sent.orders, tuple(errors), tuple(warnings), tuple(result.lines()))

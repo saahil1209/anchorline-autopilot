@@ -315,7 +315,7 @@ A static site rebuilt after every run and served on GitHub Pages at a public URL
   - every trade, open and closed, with reason, cited news links, sources, score, P&L and exit rule;
   - rejected candidates per run;
   - source trust over time;
-  - active conditions and change log, including ignored emails (sender and subject only);
+  - active conditions and change log, including ignored emails (a count by sender domain only, D32);
   - cost per day (Claude tokens and $, by call type);
   - run health.
 - **Family (`/family/`):** one representative family (D11):
@@ -421,3 +421,6 @@ All approved by Saahil on 11 Dec 2026, as recommended. Changing one needs his ap
 | D30 | `close_all_now` | While it is in force it also stops new buys (gate check 8, exits only), and it stays in force until Karthik turns it off by email |
 | D31 | One Gemini model per job | Proposals `gemini-3.8-flash`, email parsing `gemini-3.6-flash`, summary `gemini-3.5-flash`, because the free tier allows 20 calls a day per model. `gemini-3.7-flash` was over its daily limit on 13 Dec |
 | D32 | Ignored emails | Sender and subject go only to `REPORT_TO`, in a notice sent by the inbox job as soon as it sees the message; `inbox.jsonl`, reports and the dashboard show only the domain and that it was ignored (keeps addresses out of the public repo, D20) |
+| D33 | The mark run does the ledger work | Mark closes finished trades into `data/trades.jsonl` with SPY over the hold, writes trust updates, closing prices (`marks.jsonl`) and an equity row, then rebuilds the site; Fri 18 it also sends the final report (run id `YYYY-MM-DD-final`) |
+| D34 | SPY over a hold | Every trading and mark run stores SPY's latest price in its `equity` row; a trade's SPY return is the exit run's price over the entry run's. If either is missing the trade is logged without a win or loss and does not move trust |
+| D35 | The report needs no broker | The report job reads only `data/` and Gemini, so it still goes out when Alpaca is down. Trading and mark failures and halts send a short alert straight away |
