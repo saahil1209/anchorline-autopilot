@@ -1,1 +1,1 @@
-{ "name": "autopilot-trigger", "private": true, "type": "module", "version": "0.1.0" }
+{"name":"autopilot-trigger","private":true,"type":"module","version":"0.1.0","devDependencies":{"wrangler":"^4.173.1"}}

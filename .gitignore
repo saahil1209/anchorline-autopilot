@@ -11,3 +11,5 @@ site/
 evals/results/propose_cache.json
 evals/results/conditions_cache.json
 sample/
+node_modules/
+.wrangler/
