@@ -54,10 +54,10 @@ risk:
   max_price_gap_pct: 25
   no_rebuy_days: 1
 conditions:
-  model: gemini-3.8-flash
+  model: gemini-3.6-flash          # D31: a separate free-tier quota from proposals
   prompt_version: conditions-v1
 report:
-  summary_model: gemini-3.8-flash
+  summary_model: gemini-3.5-flash   # D31
   send_at_et: "08:30"
   final_report: true
 orders:
@@ -67,3 +67,5 @@ orders:
 # so these are the paid-tier figures and the cost log is an upper bound.
 pricing:
   gemini-3.8-flash: {input: 0.75, output: 3.75}
+  gemini-3.6-flash: {input: 0.75, output: 3.75}   # price not listed on the page; 3.8-flash price used as an upper bound
+  gemini-3.5-flash: {input: 0.75, output: 3.75}   # same

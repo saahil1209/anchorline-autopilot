@@ -132,6 +132,8 @@ def _exits_only_reason(inp: GateInput, pilot: PilotConfig) -> tuple[int, str] | 
         return 8, "conditions unreadable"
     if inp.conditions.pause_new_buys:
         return 8, "new buys paused by email"
+    if inp.conditions.close_all_now:
+        return 8, "close_all_now is in force: selling, not buying (D30)"
     return None
 
 

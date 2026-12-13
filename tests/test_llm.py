@@ -186,3 +186,28 @@ def test_zero_retries_means_one_call(tmp_path, project):
     with pytest.raises(InvalidOutput):
         run_validated(handler, tmp_path, project, retries=0)
     assert len(calls) == 1
+
+
+def test_a_per_minute_429_waits_the_delay_google_asks_for():
+    calls, sleeps = [], []
+
+    def handler(request):
+        calls.append(1)
+        body = {"error": {"details": [{"violations": [{"quotaId": "GenerateRequestsPerMinutePerProjectPerModel-FreeTier"}]},
+                                      {"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "51s"}]}}
+        return httpx.Response(429, json=body) if len(calls) < 2 else reply('{"n": 1}')
+
+    assert client(handler, sleeps).generate("m", "s", "u", SCHEMA).text == '{"n": 1}'
+    assert sleeps == [52.0]
+
+
+def test_a_huge_retry_delay_is_capped():
+    sleeps = []
+    calls = []
+
+    def handler(request):
+        calls.append(1)
+        return httpx.Response(429, json={"error": {"details": [{"retryDelay": "3600s"}]}}) if len(calls) < 2 else reply('{"n": 1}')
+
+    client(handler, sleeps).generate("m", "s", "u", SCHEMA)
+    assert sleeps == [70.0]

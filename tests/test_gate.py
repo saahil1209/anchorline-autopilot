@@ -297,3 +297,9 @@ def test_a_trim_that_sells_the_whole_holding_frees_its_slot(cfg):
     cond = base_conditions(cfg.pilot).model_copy(update={"max_open_positions": 1})
     result = run_gate(cfg, conditions=cond, holdings=HELD, exits=(sell("EEE", 50.0, "trim"),), buys=(buy("AAA"),))
     assert approved_symbols(result, "buy") == ["AAA"]
+
+
+def test_close_all_now_sells_everything_and_buys_nothing(cfg):
+    cond = base_conditions(cfg.pilot).model_copy(update={"close_all_now": True})
+    result = evaluate(gate_input(cfg, conditions=cond, holdings=(holding(),), exits=(sell(rule="close_all"),), buys=(buy(),)), cfg.pilot)
+    assert result.mode == "exits_only" and [o.symbol for o in result.approved.sells] == ["EEE"] and result.approved.buys == ()

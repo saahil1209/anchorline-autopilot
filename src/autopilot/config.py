@@ -442,6 +442,11 @@ def _validate_value(field: str, value: Any, cfg: AppConfig) -> Any:
     raise ConditionsError(f"'{field}' cannot be changed by email")
 
 
+def validate_change_value(field: str, value: Any, cfg: "AppConfig") -> Any:
+    """Public check for one emailed change (S6). Raises ConditionsError with the reason."""
+    return _validate_value(field, value, cfg)
+
+
 def _apply_row(values: dict[str, Any], row: ConditionRow, cfg: AppConfig) -> dict[str, Any]:
     updated = dict(values)
     try:

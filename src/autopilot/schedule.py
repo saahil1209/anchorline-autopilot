@@ -27,6 +27,8 @@ def to_et(moment: datetime) -> datetime:
 
 
 def make_run_id(job: str, now_et: datetime) -> str:
+    if job == "inbox":                       # hourly: one slot per hour
+        return f"{now_et.date().isoformat()}-inbox-{now_et.hour:02d}"
     return f"{now_et.date().isoformat()}-{job}"
 
 

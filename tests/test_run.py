@@ -77,10 +77,41 @@ def test_report_and_mark_modes_run_as_stubs_in_their_windows(project, job, now):
     assert result.status == "stub"
 
 
-def test_inbox_mode_runs_without_the_broker(project):
+def test_inbox_mode_runs_without_the_broker_and_records_counts(project):
+    from datetime import datetime, timezone
+    from autopilot.inbox import InboxReport
+    seen = []
+    result = run("inbox", root=project, env={}, now=datetime(2026, 12, 13, 12, 5, tzinfo=timezone.utc), trading_client=None,
+                 inbox=lambda *a: seen.append(1) or InboxReport(processed=1, applied=1))
+    assert (result.status, result.exit_code, result.run_id) == ("done", 0, "2026-12-13-inbox-07") and seen == [1]
+    assert runs(project)[0]["applied"] == 1
+
+
+def test_inbox_mode_reports_mailbox_errors_without_crashing(project):
     from datetime import datetime, timezone
     result = run("inbox", root=project, env={}, now=datetime(2026, 12, 13, 12, 5, tzinfo=timezone.utc), trading_client=None)
-    assert result.status == "stub"
+    assert result.status == "done" and result.exit_code == 1 and "EMAIL_ADDRESS" in result.reason
+
+
+def test_every_trading_run_checks_the_inbox_first_and_a_change_applies_in_that_run(project):
+    from autopilot.inbox import InboxReport
+
+    def inbox(cfg, env, log, now, data_dir):
+        log.append("conditions", {"id": "email-x", "effective_at": now.isoformat(), "changes": [{"field": "pause_new_buys", "value": True}]})
+        return InboxReport(processed=1, applied=1)
+
+    client = FakeTradingClient(trading_days={MON})
+    result = run("open", root=project, env=env_with_secrets(), now=MON_OPEN, trading_client=client, services=fake_services(), inbox=inbox)
+    assert result.status == "done" and runs(project)[-1]["mode"] == "exits_only"
+
+
+def test_an_inbox_failure_never_stops_a_trading_run(project):
+    def broken(*a):
+        raise RuntimeError("imap exploded")
+
+    client = FakeTradingClient(trading_days={MON})
+    result = run("open", root=project, env=env_with_secrets(), now=MON_OPEN, trading_client=client, services=fake_services(), inbox=broken)
+    assert result.status == "done" and any("imap exploded" in w for w in runs(project)[-1]["warnings"])
 
 
 def test_holiday_and_closed_market_are_skipped(project):

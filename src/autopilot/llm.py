@@ -14,6 +14,7 @@ BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
 TIMEOUT_S = 180.0
 RETRY_STATUSES = frozenset({429, 500, 502, 503, 504})
 BACKOFF_S = (5.0, 20.0)          # waits between the three attempts
+MAX_RETRY_DELAY_S = 70.0         # a per-minute 429 says how long to wait (RetryInfo); never wait longer than this
 T = TypeVar("T")
 
 
@@ -45,6 +46,22 @@ class Validated:
     input_tokens: int
     output_tokens: int
     cost_usd: float
+
+
+def _retry_delay(response: httpx.Response) -> float | None:
+    """Seconds from Google's RetryInfo detail ("51s"), if present."""
+    try:
+        details = response.json().get("error", {}).get("details", [])
+    except ValueError:
+        return None
+    for d in details:
+        delay = str(d.get("retryDelay", ""))
+        if delay.endswith("s"):
+            try:
+                return float(delay[:-1])
+            except ValueError:
+                return None
+    return None
 
 
 class GeminiClient:
@@ -79,6 +96,10 @@ class GeminiClient:
                     raise QuotaExhausted(f"Gemini daily quota exhausted: {last}")
                 if response.status_code not in RETRY_STATUSES:
                     raise LlmError(f"Gemini request failed: {last}")
+                wait = _retry_delay(response) if response.status_code == 429 else None
+                if wait is not None and attempt < len(BACKOFF_S):
+                    self._sleep(min(wait + 1.0, MAX_RETRY_DELAY_S))
+                    continue
             if attempt < len(BACKOFF_S):
                 self._sleep(BACKOFF_S[attempt])
         raise LlmError(f"Gemini request failed after {len(BACKOFF_S) + 1} attempts: {last}")

@@ -131,8 +131,8 @@ def build_user_prompt(symbols: Sequence[SymbolInput], conditions: ActiveConditio
 # ---- validation, scoring, ranking, sizing ----------------------------------------------------
 
 def _blocked(symbol: str, sector: str, c: ActiveConditions) -> str | None:
-    if c.pause_new_buys:
-        return "new buys are paused"
+    if c.pause_new_buys or c.close_all_now:
+        return "new buys are paused" if c.pause_new_buys else "close_all_now is in force"
     if symbol in c.blocked_symbols or sector in c.blocked_sectors:
         return "symbol or sector is blocked"
     if c.allowed_sectors is not None and sector not in c.allowed_sectors:

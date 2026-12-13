@@ -66,7 +66,7 @@ def test_one_share_is_bought_and_sold_through_the_gate_and_logged_apart(cfg):
     assert svc.broker.positions() == {}
     log = smoke_log(cfg)
     assert [r["event"] for r in log.read("positions")] == ["open", "close"]
-    assert [g["mode"] for g in log.read("gate")] == ["normal", "blocked", "normal"]   # buy, rerun, sell
+    assert [g["mode"] for g in log.read("gate")] == ["normal", "blocked", "exits_only"]   # buy, rerun, sell (close_all_now: D30)
     assert not (cfg.root / "data" / "positions.jsonl").exists()        # the pilot's logs are untouched
     assert any("rerun" in line and "nothing sent" in line for line in result.lines)
     assert any("orders match Alpaca" in line for line in result.lines)

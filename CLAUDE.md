@@ -107,7 +107,9 @@ src/autopilot/
   exits.py                # max hold, stop, take profit, bad news, conditions, end of pilot
   risk/gate.py            # deterministic guardrails, final say
   orders.py               # build, submit (gate-approved only), wait for fills, reconcile
-  conditions.py           # inbox read, sender check, parse, validate, apply, acknowledge
+  mailbox.py              # Gmail IMAP read and SMTP send, only to REPORT_TO
+  inbox.py                # sender check, parse, validate, apply, acknowledge (S6)
+  evals_conditions.py     # the conditions eval
   report.py               # evening email, numberGuard, alerts
   dashboard.py            # static site: karthik, family, owner views
   run.py                  # entry point: report | open | midday | close | mark | inbox | dry-run

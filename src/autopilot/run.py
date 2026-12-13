@@ -71,8 +71,16 @@ def account_pin_problem(env: Mapping[str, str], account, name: str = "ALPACA_ACC
     return None
 
 
+def _inbox_check(inbox, cfg: AppConfig, env: Mapping[str, str], log: JsonlLog, now: datetime, data_dir: Path):
+    from .inbox import InboxReport, check_inbox
+    try:
+        return (inbox or check_inbox)(cfg, env, log, now, data_dir)
+    except Exception as exc:  # noqa: BLE001 - a broken inbox never stops a run; conditions stay as they are
+        return InboxReport(errors=(f"inbox: {type(exc).__name__}: {exc}",))
+
+
 def _trading(cfg: AppConfig, job: str, run_id: str, now: datetime, account, conditions, data_dir: Path, log: JsonlLog, svc,
-             alert: str | None, fail) -> RunResult:
+             alert: str | None, fail, inbox_warnings: tuple[str, ...] = ()) -> RunResult:
     from .jobs import run_trading_job
     report = run_trading_job(cfg, job=job, run_id=run_id, now=now, account=account, conditions=conditions, data_dir=data_dir,
                              log=log, svc=svc, in_window=True)
@@ -81,15 +89,16 @@ def _trading(cfg: AppConfig, job: str, run_id: str, now: datetime, account, cond
         print(line)
     for message in errors:
         fail(f"ERROR {message}", EXIT_ERROR)
-    for message in report.warnings:
+    warnings = [*inbox_warnings, *report.warnings]
+    for message in warnings:
         print(f"warning: {message}", file=sys.stderr)
-    _record(log, run_id, job, report.status, mode=report.mode, orders=len(report.orders), errors=errors, warnings=list(report.warnings))
+    _record(log, run_id, job, report.status, mode=report.mode, orders=len(report.orders), errors=errors, warnings=warnings)
     code = EXIT_OK if report.status == "done" and not errors else EXIT_ERROR
     return RunResult(report.status, code, "; ".join(errors), run_id)
 
 
 def run(job: str, *, root: Path, env: Mapping[str, str], now: datetime, trading_client=None, news_report=None,
-        services=None) -> RunResult:
+        services=None, inbox=None) -> RunResult:
     redactor = Redactor(env)
 
     def fail(message: str, code: int) -> None:
@@ -154,6 +163,19 @@ def run(job: str, *, root: Path, env: Mapping[str, str], now: datetime, trading_
                 _record(log, run_id, job, "error", error=message)
                 return RunResult("error", EXIT_ERROR, "calendar", run_id)
 
+    if job == "inbox":
+        checked = _inbox_check(inbox, cfg, env, log, now, data_dir)
+        for message in checked.errors:
+            fail(f"ERROR {message}", EXIT_ERROR)
+        _record(log, run_id, job, "done", processed=checked.processed, applied=checked.applied, ignored=checked.ignored,
+                errors=list(checked.errors))
+        return RunResult("done", EXIT_ERROR if checked.errors else EXIT_OK, "; ".join(checked.errors), run_id)
+
+    inbox_warnings: tuple[str, ...] = ()
+    if job in TRADING_JOBS:                  # SPEC §9: an inbox check at the start of every trading run
+        checked = _inbox_check(inbox, cfg, env, log, now, data_dir)
+        inbox_warnings = tuple(checked.errors)
+
     reason, alert, conditions = "", None, None
     try:
         conditions = load_active_conditions(cfg, data_dir, now)
@@ -189,7 +211,7 @@ def run(job: str, *, root: Path, env: Mapping[str, str], now: datetime, trading_
             fail(message, EXIT_ERROR)
             _record(log, run_id, job, "error", error=message)
             return RunResult("error", EXIT_ERROR, "services", run_id)
-        return _trading(cfg, job, run_id, now, account, conditions, data_dir, log, svc, alert, fail)
+        return _trading(cfg, job, run_id, now, account, conditions, data_dir, log, svc, alert, fail, inbox_warnings)
 
     extra = {"alert": alert} if alert else {}
     _record(log, run_id, job, "stub", reason=reason, **extra)
