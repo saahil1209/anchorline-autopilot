@@ -1,24 +1,26 @@
 {% extends "base.html.j2" %}
 {% block body %}
 {% if k.halted %}<div class="card halt"><b>Halted:</b> {{ k.halted }}</div>{% endif %}
-<div class="card">Completed trades: <b>{{ k.completed }} of {{ k.target }}</b> · open positions: {{ k.open_count }} · trading days left: {{ k.days_left }}</div>
-<h2>Equity against SPY</h2><div class="card">{{ k.equity_chart|safe }}</div>
+<div class="card strip"><span>Completed trades: <b>{{ k.completed }} of {{ k.target }}</b></span><span>open positions: <b>{{ k.open_count }}</b></span><span>trading days left: <b>{{ k.days_left }}</b></span></div>
+<h2>Equity against SPY</h2><div class="card chart">{{ k.equity_chart|safe }}</div>
 
 <h2>Trades</h2>
-{% for t in k.open %}<div class="card"><b>{{ t.symbol }}</b> open, day {{ t.days_held }} · score {{ '%.2f'|format(t.score) if t.score is not none else 'n/a' }} · {{ t.pnl_usd|usd }} ({{ t.pnl_pct|pct }}) · sell by {{ t.sell_by|day }}<br>
-{{ t.reason }}<br>{% for c in t.cites %}<a href="{{ c.url }}">{{ c.headline or c.url }}</a> <span class="muted">via {{ c.source }}</span> {% endfor %}</div>{% endfor %}
-{% for t in k.closed %}<div class="card"><b>{{ t.symbol }}</b> closed · score {{ '%.2f'|format(t.score) if t.score is not none else 'n/a' }} · {{ t.pnl_usd|usd }} ({{ t.pnl_pct|pct }}), SPY {{ t.spy_pct|pct }} · sold by {{ t.rule }}<br>
-{{ t.reason }}<br>{% for c in t.cites %}<a href="{{ c.url }}">{{ c.headline or c.url }}</a> <span class="muted">via {{ c.source }}</span> {% endfor %}</div>{% endfor %}
-{% if not k.open and not k.closed %}<div class="card muted">No trades yet.</div>{% endif %}
+{% for t in k.open %}<article class="card trade"><header><div class="sym">{{ t.symbol }}<span class="chip open">open</span></div><div class="pnl {{ 'pos' if (t.pnl_usd or 0) >= 0 else 'neg' }}">{{ t.pnl_usd|usd }} ({{ t.pnl_pct|pct }})</div></header>
+<div class="meta">Day {{ t.days_held }} · score {{ '%.2f'|format(t.score) if t.score is not none else 'n/a' }} · sell by {{ t.sell_by|day }}</div>
+<p class="reason">{{ t.reason }}</p>{% if t.cites %}<ul class="cites">{% for c in t.cites %}<li><a href="{{ c.url }}">{{ c.headline or c.url }}</a> <span class="muted">via {{ c.source }}</span></li>{% endfor %}</ul>{% endif %}</article>{% endfor %}
+{% for t in k.closed %}<article class="card trade"><header><div class="sym">{{ t.symbol }}<span class="chip">closed</span></div><div class="pnl {{ 'pos' if (t.pnl_usd or 0) >= 0 else 'neg' }}">{{ t.pnl_usd|usd }} ({{ t.pnl_pct|pct }})</div></header>
+<div class="meta">score {{ '%.2f'|format(t.score) if t.score is not none else 'n/a' }} · SPY {{ t.spy_pct|pct }} · sold by {{ t.rule }}</div>
+<p class="reason">{{ t.reason }}</p>{% if t.cites %}<ul class="cites">{% for c in t.cites %}<li><a href="{{ c.url }}">{{ c.headline or c.url }}</a> <span class="muted">via {{ c.source }}</span></li>{% endfor %}</ul>{% endif %}</article>{% endfor %}
+{% if not k.open and not k.closed %}<div class="card flat muted">No trades yet.</div>{% endif %}
 
 <h2>Candidates not bought</h2>
 <div class="card scroll">{% if k.rejected %}<table><tr><th>Run</th><th>Symbol</th><th>Model said</th><th>Score</th><th>Why not</th></tr>
 {% for r in k.rejected %}<tr><td>{{ r.run_id }}</td><td>{{ r.symbol }}</td><td>{{ r.action }}</td><td>{{ '%.2f'|format(r.score) if r.score is not none else '' }}</td><td>{{ r.why }}</td></tr>{% endfor %}</table>{% else %}<span class="muted">None yet.</span>{% endif %}</div>
 
-<h2>Source trust over time</h2><div class="card">{{ k.trust_chart|safe }}
+<h2>Source trust over time</h2><div class="card chart">{{ k.trust_chart|safe }}
 {% for s in k.sources %}<div>{{ s.source }}: {{ '%.2f'|format(s.trust) }} <span class="muted">{{ s.wins }} wins, {{ s.losses }} losses</span></div>{% endfor %}</div>
 
-<h2>Conditions</h2><div class="card scroll"><table>{% for key, value in k.in_force.items() %}<tr><th>{{ key }}</th><td>{{ value }}</td></tr>{% endfor %}</table>
+<h2>Conditions</h2><div class="card scroll"><table class="kv">{% for key, value in k.in_force.items() %}<tr><th>{{ key }}</th><td>{{ value }}</td></tr>{% endfor %}</table>
 {% for r in k.restrictions %}<div>Restriction: {{ r }}</div>{% endfor %}</div>
 <div class="card"><b>Changes</b>{% for c in k.changes %}<div>{{ c.when }}: {{ c.what }}</div>{% else %}<div class="muted">None received.</div>{% endfor %}
 {% for dom, n in k.ignored.items() %}<div class="muted">{{ n }} email from {{ dom }}, ignored</div>{% endfor %}</div>
@@ -28,5 +30,5 @@
 <div class="muted">Total {{ k.cost_total|usd(4) }}</div>{% else %}<span class="muted">No model calls yet.</span>{% endif %}</div>
 
 <h2>Run health</h2><div class="card scroll">{% if k.runs %}<table><tr><th>Run</th><th>Status</th><th>When</th><th>Problems</th></tr>
-{% for r in k.runs %}<tr><td>{{ r.run_id }}</td><td>{{ r.status }}</td><td>{{ r.when }}</td><td>{{ r.problems }}</td></tr>{% endfor %}</table>{% else %}<span class="muted">No runs yet.</span>{% endif %}</div>
+{% for r in k.runs %}<tr><td>{{ r.run_id }}</td><td><span class="chip {{ 'good' if r.status == 'done' else ('bad' if r.status in ('error', 'halted', 'failed') else '') }}">{{ r.status }}</span></td><td>{{ r.when }}</td><td>{{ r.problems }}</td></tr>{% endfor %}</table>{% else %}<span class="muted">No runs yet.</span>{% endif %}</div>
 {% endblock %}

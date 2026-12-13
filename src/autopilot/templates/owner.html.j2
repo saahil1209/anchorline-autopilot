@@ -1,13 +1,19 @@
 {% extends "base.html.j2" %}
 {% block body %}
 {% if o.halted %}<div class="card halt"><b>Halted:</b> {{ o.halted }}. No orders are placed until it is cleared.</div>{% endif %}
-<div class="card"><div class="muted">Status today</div><div class="big">{{ o.status }}</div></div>
-<div class="grid">
-<div class="card"><div class="muted">Equity</div><div class="big">{{ o.equity|usd }}</div></div>
-<div class="card"><div class="muted">Return since the start</div><div class="big {{ 'pos' if o.total_return_pct >= 0 else 'neg' }}">{{ o.total_return_pct|pct }}</div></div>
-<div class="card"><div class="muted">SPY over the same time</div><div class="big">{{ o.spy_return_pct|pct }}</div></div>
-<div class="card"><div class="muted">Completed trades</div><div class="big">{{ o.completed }} of {{ o.target }}</div></div>
-<div class="card"><div class="muted">Win rate (beat SPY)</div><div class="big">{{ o.win_rate }}</div></div>
+<div class="card hero">
+<div class="label">Equity</div>
+<div class="big">{{ o.equity|usd }}</div>
+<div class="row"><span class="chip {{ 'good' if o.total_return_pct >= 0 else 'bad' }}">{{ o.total_return_pct|pct }}</span><span class="muted">Return since the start</span></div>
+<div class="row"><span class="muted">SPY over the same time</span><b>{{ o.spy_return_pct|pct }}</b></div>
 </div>
-<div class="card"><div class="muted">Best trade</div>{{ o.best }}<div class="muted" style="margin-top:8px">Worst trade</div>{{ o.worst }}</div>
+<div class="card"><div class="label">Status today</div><div class="big" style="font-size:24px">{{ o.status }}</div></div>
+<div class="grid">
+<div class="card"><div class="label">Completed trades</div><div class="big">{{ o.completed }} of {{ o.target }}</div></div>
+<div class="card"><div class="label">Win rate (beat SPY)</div><div class="big">{{ o.win_rate }}</div></div>
+</div>
+<div class="grid">
+<div class="card"><div class="label">Best trade</div>{{ o.best }}</div>
+<div class="card"><div class="label">Worst trade</div>{{ o.worst }}</div>
+</div>
 {% endblock %}

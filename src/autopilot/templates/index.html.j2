@@ -1,6 +1,9 @@
 {% extends "base.html.j2" %}
 {% block body %}
-<div class="card"><a href="karthik/"><b>Karthik</b></a><br><span class="muted">Every trade with its reason, sources, costs and run health.</span></div>
-<div class="card"><a href="family/"><b>Family view</b></a><br><span class="muted">One family's share of the pooled portfolio, in plain words.</span></div>
-<div class="card"><a href="owner/"><b>Mr Anand</b></a><br><span class="muted">The headline numbers on one screen.</span></div>
+<div class="card flat muted">A news-driven pilot on a $100,000 paper account. Each position starts from a cited news event and is sold within three trading days.</div>
+<div class="tiles">
+<a class="tile" href="karthik/"><span><b>Karthik</b><br><span class="muted">Every trade with its reason, sources, costs and run health.</span></span><span class="arrow" aria-hidden="true">→</span></a>
+<a class="tile" href="family/"><span><b>Family view</b><br><span class="muted">One family's share of the pooled portfolio, in plain words.</span></span><span class="arrow" aria-hidden="true">→</span></a>
+<a class="tile" href="owner/"><span><b>Mr Anand</b><br><span class="muted">The headline numbers on one screen.</span></span><span class="arrow" aria-hidden="true">→</span></a>
+</div>
 {% endblock %}

@@ -22,8 +22,8 @@ from .report_data import conditions_view
 from .schedule import to_et
 from .trust import counts_from_rows, trust_score
 
-PILOT_COLOR, SPY_COLOR = "#1a56db", "#9aa4b2"
-SOURCE_COLORS = ("#1a56db", "#d97706", "#0d9488", "#9333ea")
+PILOT_COLOR, SPY_COLOR = "#0d6b5c", "#a8782a"
+SOURCE_COLORS = ("#0d6b5c", "#a8782a", "#4b5fa8", "#a52d1b")
 RECENT_RUNS, RECENT_REJECTED = 30, 40
 _KEY_SHAPE = re.compile(r"AIza[0-9A-Za-z_\-]{20,}")
 MIN_SECRET_LENGTH = 8
@@ -47,7 +47,7 @@ def _equity_chart(led: Ledger, start: float) -> str:
         last = start * p.spy / spy0 if p.spy and spy0 else last
         spy_line.append(last)
     labels = [f"{to_et(pts[0].time):%d %b}", f"{to_et(pts[-1].time):%d %b}"] if pts else []
-    return line_chart([Series("Pilot", PILOT_COLOR, tuple(p.equity for p in pts)), Series("SPY, same start", SPY_COLOR, tuple(spy_line))], labels,
+    return line_chart([Series("Pilot", PILOT_COLOR, tuple(p.equity for p in pts)), Series("SPY, same start", SPY_COLOR, tuple(spy_line), dashed=True)], labels,
                       title="Pilot equity against SPY")
 
 
@@ -184,10 +184,10 @@ def build_site(cfg: AppConfig, data_dir: Path, out_dir: Path, *, now: datetime, 
     updated = both_clocks(now)
     since0 = datetime.combine(cfg.pilot.pilot.start, datetime.min.time(), tzinfo=to_et(now).tzinfo)
     views = {
-        "index.html": ("index.html.j2", {"title": "Anchorline news pilot", "root": ""}),
-        "karthik/index.html": ("karthik.html.j2", {"title": "Karthik: the full picture", "root": "../", "k": _karthik(cfg, led, data_dir, now, since0)}),
-        "family/index.html": ("family.html.j2", {"title": "Your family's share", "root": "../", "f": _family(cfg, led)}),
-        "owner/index.html": ("owner.html.j2", {"title": "Mr Anand: at a glance", "root": "../", "o": _owner(cfg, led, data_dir, now)}),
+        "index.html": ("index.html.j2", {"title": "Anchorline news pilot", "root": "", "page": "index"}),
+        "karthik/index.html": ("karthik.html.j2", {"title": "Karthik: the full picture", "root": "../", "page": "karthik", "k": _karthik(cfg, led, data_dir, now, since0)}),
+        "family/index.html": ("family.html.j2", {"title": "Your family's share", "root": "../", "page": "family", "f": _family(cfg, led)}),
+        "owner/index.html": ("owner.html.j2", {"title": "Mr Anand: at a glance", "root": "../", "page": "owner", "o": _owner(cfg, led, data_dir, now)}),
     }
     pages = {name: env.get_template(tpl).render(updated=updated, **ctx) for name, (tpl, ctx) in views.items()}
     _check_clean(pages, secrets)
