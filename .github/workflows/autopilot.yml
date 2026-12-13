@@ -79,7 +79,7 @@ jobs:
         run: python -m autopilot.dashboard
       - name: Upload the site
         if: always() && steps.mode.outputs.job != ''
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v4
         with:
           path: site
 
