@@ -401,3 +401,5 @@ Fix (19:27): `clients.harden_session` sets `Connection: close` (no pooled connec
 Tests added first: `tests/test_llm.py` (4 attempts, waits, 60 s timeout), `tests/test_propose.py` (fallback used, not used, no switch on invalid output, both down), `tests/test_http_hardening.py` (session settings, and a real local server that drops one connection). Suite: 578 passed.
 
 **Smoke test status:** not yet passed. Two crashes, zero orders, account flat at $100,000 (checked 18:49).
+
+**Smoke test PASSED, Mon 14 Dec 19:34 UTC (S5 gate).** Account confirmed as the pinned paper account. The model returned no buys, so the test used its documented fallback (newest verified item, cited): bought 0.9996 EFX at $172.306 and sold it at $172.168, both approved by the gate. Rerunning the same run_id was blocked and nothing was sent twice. Logged orders match Alpaca, no open orders, account flat. Cost of the round trip: $0.14 (equity $99,999.86). `config/smoke.yaml` removed in the same commit, as its header requires. Two earlier attempts (14:44 and 18:54) crashed before any order on dropped Alpaca connections; see the fixes above.

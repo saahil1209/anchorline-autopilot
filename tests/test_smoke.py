@@ -12,12 +12,17 @@ from fakes import REPO, FakeTradingClient
 from job_helpers import MON_OPEN, UNIVERSE_CSV, JobBroker, ScriptedLlm, buy_reply, news_item, services
 
 TEST_ACCOUNT = "PA3EXAMPLE"
+# What config/smoke.yaml held while the live smoke test was pending. The file was deleted after the test passed (14 Dec 2026).
+SMOKE_YAML = """account_env: ALPACA_TEST_ACCOUNT_NUMBER
+data_dir: data/smoke
+shares: 1
+"""
 
 
 @pytest.fixture
 def cfg(project):
     (project / "config" / "universe.csv").write_text(UNIVERSE_CSV)
-    shutil.copy(REPO / "config" / "smoke.yaml", project / "config" / "smoke.yaml")
+    (project / "config" / "smoke.yaml").write_text(SMOKE_YAML)
     shutil.copytree(REPO / "prompts", project / "prompts")
     return load_config(project)
 
@@ -100,8 +105,9 @@ def test_a_buy_that_does_not_fill_is_reported(cfg):
     assert not result.ok and "did not fill" in " ".join(result.lines)
 
 
-def test_the_settings_file_names_the_test_account_and_a_separate_data_dir():
-    s = load_smoke_settings(REPO)
+def test_the_settings_file_names_the_test_account_and_a_separate_data_dir(project):
+    (project / "config" / "smoke.yaml").write_text(SMOKE_YAML)
+    s = load_smoke_settings(project)
     assert s.account_env == "ALPACA_TEST_ACCOUNT_NUMBER" and s.data_dir == "data/smoke" and s.shares == 1
 
 
