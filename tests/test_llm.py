@@ -211,3 +211,20 @@ def test_a_huge_retry_delay_is_capped():
 
     client(handler, sleeps).generate("m", "s", "u", SCHEMA)
     assert sleeps == [70.0]
+
+
+def test_a_persistent_overload_is_retried_four_times_with_growing_waits_then_fails():
+    calls, sleeps = [], []
+
+    def handler(request):
+        calls.append(1)
+        return httpx.Response(503, text="high demand")
+
+    with pytest.raises(LlmError, match="after 4 attempts"):
+        client(handler, sleeps).generate("m", "s", "u", SCHEMA)
+    assert len(calls) == 4 and sleeps == [5.0, 20.0, 60.0]
+
+
+def test_one_call_never_waits_longer_than_a_minute_for_a_reply():
+    from autopilot import llm
+    assert llm.TIMEOUT_S == 60.0

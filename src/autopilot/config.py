@@ -72,6 +72,7 @@ class News(_Model):
 
 class Propose(_Model):
     model: str = Field(min_length=1)
+    fallback_model: str | None = None      # tried once, after the main model cannot be reached; same validators and gate
     prompt_version: str = Field(min_length=1)
     max_retries: int = Field(ge=0, le=3)
     min_score: float = Field(ge=0, le=1)
@@ -162,8 +163,8 @@ class PilotConfig(_Model):
             raise ValueError("sizing.target_weight is above sizing.high_conviction_weight")
         if self.sizing.high_conviction_weight > self.risk.max_weight:
             raise ValueError("sizing.high_conviction_weight is above risk.max_weight")
-        for name in (self.propose.model, self.conditions.model, self.report.summary_model):
-            if name not in self.pricing:
+        for name in (self.propose.model, self.propose.fallback_model, self.conditions.model, self.report.summary_model):
+            if name is not None and name not in self.pricing:
                 raise ValueError(f"model '{name}' has no entry in pricing")
         return self
 

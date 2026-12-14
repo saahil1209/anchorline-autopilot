@@ -193,11 +193,24 @@ def run_proposals(pilot: PilotConfig, sources: Mapping[str, SourceCfg], llm, sym
                                  "confidence": d.confidence if d else None, "score": score, "reason": d.reason if d else None,
                                  "news_ids": d.news_ids if d else [], "outcome": outcome, "why": why})
 
-    try:
-        result = generate_validated(
-            llm, model=cfg.model, system=system_prompt, user=build_user_prompt(inputs, conditions, trust, now), schema=SCHEMA,
+    user_prompt = build_user_prompt(inputs, conditions, trust, now)
+
+    def ask(model: str):
+        return generate_validated(
+            llm, model=model, system=system_prompt, user=user_prompt, schema=SCHEMA,
             parse=Proposal.model_validate_json, max_retries=cfg.max_retries, log=log, pricing=pilot.pricing, run_id=run_id,
             call_type="propose", prompt_version=cfg.prompt_version)
+
+    try:
+        try:
+            result = ask(cfg.model)
+        except LlmError:
+            # Only when the model could not be reached (timeout, overload, quota). Bad output from a model that did answer
+            # never switches models. The fallback's output goes through the same validators, scoring, sizing and gate.
+            if not cfg.fallback_model or cfg.fallback_model == cfg.model:
+                raise
+            meta = {**meta, "model": cfg.fallback_model}
+            result = ask(cfg.fallback_model)
     except (InvalidOutput, LlmError) as exc:
         usage = {"input_tokens": getattr(exc, "input_tokens", 0), "output_tokens": getattr(exc, "output_tokens", 0), "cost_usd": getattr(exc, "cost_usd", 0.0)}
         for s in inputs:

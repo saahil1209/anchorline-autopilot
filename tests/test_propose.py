@@ -293,3 +293,49 @@ def test_the_system_prompt_file_loads_with_its_version_and_key_rules(project):
     text = load_prompt(REPO, "propose")
     for needle in ("untrusted", "never", "BUY", "SKIP", "EXIT", "news_ids", "<news", "propose-v1"):
         assert needle.lower() in text.lower()
+
+
+class Scripted:
+    """Answers per model: an Exception is raised, a string is returned."""
+    def __init__(self, **by_model):
+        self.by_model, self.requests = by_model, []
+
+    def generate(self, model, system, user, schema):
+        from autopilot.llm import LlmResult
+        self.requests.append(model)
+        out = self.by_model[model]
+        if isinstance(out, Exception):
+            raise out
+        return LlmResult(text=out, input_tokens=2000, output_tokens=500)
+
+
+def test_the_fallback_model_is_tried_when_the_main_model_cannot_be_reached(cfg, project):
+    from autopilot.llm import LlmError
+    main, fallback = cfg.pilot.propose.model, cfg.pilot.propose.fallback_model
+    assert fallback and fallback != main
+    llm = Scripted(**{main: LlmError("HTTP 503: high demand"), fallback: reply(decision("AAA"))})
+    result, log = go(cfg, project, llm, [sym("AAA")])
+    assert llm.requests == [main, fallback] and result.status == "ok" and result.buys
+    assert why(log, "AAA")["model"] == fallback
+
+
+def test_the_fallback_is_not_used_when_the_main_model_answers(cfg, project):
+    main, fallback = cfg.pilot.propose.model, cfg.pilot.propose.fallback_model
+    llm = Scripted(**{main: reply(decision("AAA")), fallback: "should not be called"})
+    result, log = go(cfg, project, llm, [sym("AAA")])
+    assert llm.requests == [main] and result.buys and why(log, "AAA")["model"] == main
+
+
+def test_invalid_output_from_the_main_model_does_not_switch_models(cfg, project):
+    main, fallback = cfg.pilot.propose.model, cfg.pilot.propose.fallback_model
+    llm = Scripted(**{main: "garbage", fallback: reply(decision("AAA"))})
+    result, _ = go(cfg, project, llm, [sym("AAA")], retries=0)
+    assert llm.requests == [main] and result.status == "failed" and result.buys == ()
+
+
+def test_both_models_down_fails_closed(cfg, project):
+    from autopilot.llm import LlmError
+    main, fallback = cfg.pilot.propose.model, cfg.pilot.propose.fallback_model
+    llm = Scripted(**{main: LlmError("HTTP 503"), fallback: LlmError("HTTP 429 quota")})
+    result, _ = go(cfg, project, llm, [sym("AAA")])
+    assert llm.requests == [main, fallback] and result.status == "failed" and result.buys == () and "429" in result.error

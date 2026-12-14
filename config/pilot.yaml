@@ -24,6 +24,7 @@ news:
   require_working_url: true
 propose:
   model: gemini-3.8-flash
+  fallback_model: gemini-3.5-flash   # D39 (14 Dec): used only when the main model cannot be reached
   prompt_version: propose-v1
   max_retries: 1
   min_score: 0.55

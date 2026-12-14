@@ -3,7 +3,10 @@ from __future__ import annotations
 
 from typing import Mapping
 
+import requests
 from alpaca.trading.client import TradingClient
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
 
 from .config import ConfigError
 from .llm import GeminiClient
@@ -12,6 +15,21 @@ PAPER_URL = "https://paper-api.alpaca.markets"
 PAPER_ACCOUNT_PREFIX = "PA"
 # Env vars that could point the broker client at another host. Any of them being set is a hard stop.
 FORBIDDEN_BROKER_ENV = ("APCA_API_BASE_URL",)
+
+
+READ_RETRIES = 3
+READ_BACKOFF_S = 0.5
+
+
+def harden_session(session: requests.Session) -> requests.Session:
+    """No pooled connections (a connection idle during a long model wait is closed by the server, and the next request on it
+    dies with RemoteDisconnected), and reads are retried when the server drops one. Orders (POST) are never retried here."""
+    session.headers["Connection"] = "close"
+    retry = Retry(total=READ_RETRIES, connect=READ_RETRIES, read=READ_RETRIES, backoff_factor=READ_BACKOFF_S,
+                  allowed_methods=frozenset({"GET", "HEAD"}), status_forcelist=(), raise_on_status=False)
+    for scheme in ("https://", "http://"):
+        session.mount(scheme, HTTPAdapter(max_retries=retry))
+    return session
 
 
 class NotPaperAccount(SystemExit):
@@ -35,7 +53,9 @@ def make_trading_client(env: Mapping[str, str]) -> TradingClient:
             raise NotPaperAccount(f"{name} is set; the broker host cannot be overridden")
     key = _require(env, "ALPACA_API_KEY")
     secret = _require(env, "ALPACA_SECRET_KEY")
-    return TradingClient(key, secret, paper=True)
+    client = TradingClient(key, secret, paper=True)
+    harden_session(client._session)
+    return client
 
 
 def make_llm_client(env: Mapping[str, str]) -> GeminiClient:

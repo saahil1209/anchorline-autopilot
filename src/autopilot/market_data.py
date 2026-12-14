@@ -9,6 +9,7 @@ from alpaca.data.historical import StockHistoricalDataClient
 from alpaca.data.requests import StockBarsRequest, StockSnapshotRequest
 from alpaca.data.timeframe import TimeFrame
 
+from .clients import harden_session
 from .config import ConfigError
 from .schedule import ET
 from .state import Quote
@@ -22,7 +23,9 @@ def make_data_client(env: Mapping[str, str]) -> StockHistoricalDataClient:
     for name in ("ALPACA_API_KEY", "ALPACA_SECRET_KEY"):
         if not env.get(name):
             raise ConfigError(f"{name} is not set (put it in .env or the environment)")
-    return StockHistoricalDataClient(env["ALPACA_API_KEY"], env["ALPACA_SECRET_KEY"])
+    client = StockHistoricalDataClient(env["ALPACA_API_KEY"], env["ALPACA_SECRET_KEY"])
+    harden_session(client._session)
+    return client
 
 
 def parse_snapshots(snapshots: Mapping) -> dict[str, Quote]:

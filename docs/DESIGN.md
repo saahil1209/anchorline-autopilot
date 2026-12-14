@@ -386,3 +386,18 @@ Decision (Saahil): the bot keeps using his own `@pg27.mesaschool.co` mailbox, wh
 Why: it is already set up and tested, and the test window has started.
 Risk: the other project also reads mail from `squad_1`, so either bot could mark the other's messages as read. Our inbox searches only `UNSEEN FROM "<CONDITIONS_FROM>"`, so a message the other project has already read is never seen by us, and a condition-change email could be missed.
 How to spot it: a condition-change email from Karthik that is not acknowledged in the next hourly inbox run. If that happens, check `data/inbox.jsonl` and switch to a dedicated mailbox.
+
+### Test-window fixes, Mon 14 Dec 2026 (logged with times, UTC)
+
+**Failure 1: both trading runs bought nothing (14:45 and 17:30).** The proposal call to `gemini-3.8-flash` timed out three times (open run, 14:56) and then returned 503 "high demand" three times (midday run, 17:36). The runs failed closed as designed: 0 orders, error at the top of the report. Cause: only 25 s of retry patience, and a 180 s timeout per call (three timeouts took about 11 minutes). An overloaded call can also take about 90 s to return its 503 (the 13:30 report run spent about 4.5 minutes on three attempts).
+Fix (decided by Saahil, 19:20, "Retries plus fallback model"):
+- `llm.py`: four attempts instead of three, waits 5, 20 and 60 s, and a 60 s timeout per call. Worst case per model about 5.4 minutes.
+- `config/pilot.yaml` `propose.fallback_model: gemini-3.5-flash` (D39). `propose.py` tries it once, only when the main model cannot be reached (`LlmError`: timeout, overload, quota). Bad output from a model that did answer never switches models. The fallback's output goes through the same validators, scoring, sizing and risk gate. Proposal rows record the model that answered. Worst case for both models is about 11 minutes, inside the 20-minute job limit.
+- Not validated: the fallback model has not been through the propose eval. Rerun the eval on it when quota allows.
+- Rejected: longer retries alone (does not help an overload that lasts hours); doing nothing (risks fewer than 20 trades).
+
+**Failure 2: the smoke test crashed twice with `RemoteDisconnected` (14:44 on the quote call, 18:54 on the account call).** Cause: after a long wait on the model, the pooled Alpaca connection had been closed by the server and alpaca-py reused it without retrying. The pilot's own runs share the risk, and longer model waits make it worse.
+Fix (19:27): `clients.harden_session` sets `Connection: close` (no pooled connections) and retries GET and HEAD three times on dropped connections, for both the trading and the data client. Orders (POST) are never retried by the session; their `client_order_id` keeps resubmission safe.
+Tests added first: `tests/test_llm.py` (4 attempts, waits, 60 s timeout), `tests/test_propose.py` (fallback used, not used, no switch on invalid output, both down), `tests/test_http_hardening.py` (session settings, and a real local server that drops one connection). Suite: 578 passed.
+
+**Smoke test status:** not yet passed. Two crashes, zero orders, account flat at $100,000 (checked 18:49).

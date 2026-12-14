@@ -11,9 +11,9 @@ import httpx
 from .logs import JsonlLog, log_llm_call
 
 BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
-TIMEOUT_S = 180.0
+TIMEOUT_S = 60.0                 # one call; two models at four attempts each must fit the 20-minute job limit
 RETRY_STATUSES = frozenset({429, 500, 502, 503, 504})
-BACKOFF_S = (5.0, 20.0)          # waits between the three attempts
+BACKOFF_S = (5.0, 20.0, 60.0)    # waits between the four attempts (14 Dec: 25 s of patience was too little for an overloaded model)
 MAX_RETRY_DELAY_S = 70.0         # a per-minute 429 says how long to wait (RetryInfo); never wait longer than this
 T = TypeVar("T")
 
