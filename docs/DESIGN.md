@@ -379,3 +379,10 @@ Saahil chose to use his own address for the bot's mailbox. Chosen: filter the IM
 
 Found: the Worker dispatched `report`, `open`, `midday` and `close` on Sunday 13 Dec (four successful `workflow_dispatch` runs; none placed orders or sent mail). Cloudflare numbers weekdays from Sunday=1, so `1-5` meant Sunday to Thursday and Friday 18 Dec would have had no Worker trigger. Fixed: the Worker's crons use `MON-FRI`, redeployed (version 4f750bc0), and a test now rejects `1-5` in the Worker's crons. GitHub's own schedule keeps the standard `1-5`. Not yet seen: the first Monday trigger (13:30 UTC) arriving.
 
+
+### Shared bot mailbox: kept (14 Dec 2026)
+
+Decision (Saahil): the bot keeps using his own `@pg27.mesaschool.co` mailbox, which the "Basil & Brass RSVP" project also uses. Rejected: a dedicated Gmail for the bot.
+Why: it is already set up and tested, and the test window has started.
+Risk: the other project also reads mail from `squad_1`, so either bot could mark the other's messages as read. Our inbox searches only `UNSEEN FROM "<CONDITIONS_FROM>"`, so a message the other project has already read is never seen by us, and a condition-change email could be missed.
+How to spot it: a condition-change email from Karthik that is not acknowledged in the next hourly inbox run. If that happens, check `data/inbox.jsonl` and switch to a dedicated mailbox.
