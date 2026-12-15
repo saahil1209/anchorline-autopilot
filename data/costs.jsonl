@@ -1,0 +1,1 @@
+{"ts": "2026-12-15T13:31:28.437948+00:00", "run_id": "2026-12-15-report", "call_type": "summary", "model": "gemini-3.5-flash", "prompt_version": "summary-v1", "input_tokens": 666, "output_tokens": 1185, "cost_usd": 0.004943}
