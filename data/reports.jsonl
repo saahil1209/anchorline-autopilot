@@ -1,2 +1,3 @@
 {"ts": "2026-12-14T13:36:05.791256+00:00", "run_id": "2026-12-14-report", "summary_source": "template", "guard_misses": [], "error": "LlmError: Gemini request failed after 3 attempts: HTTP 503: {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.\",\n    \"status\": \"UNAVAILABLE\"\n  }\n}\n"}
 {"ts": "2026-12-15T13:31:28.438453+00:00", "run_id": "2026-12-15-report", "summary_source": "claude", "guard_misses": []}
+{"ts": "2026-12-16T13:35:26.438171+00:00", "run_id": "2026-12-16-report", "summary_source": "template", "guard_misses": ["503"]}
