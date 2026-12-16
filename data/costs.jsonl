@@ -1,3 +1,4 @@
 {"ts": "2026-12-15T13:31:28.437948+00:00", "run_id": "2026-12-15-report", "call_type": "summary", "model": "gemini-3.5-flash", "prompt_version": "summary-v1", "input_tokens": 666, "output_tokens": 1185, "cost_usd": 0.004943}
 {"ts": "2026-12-16T13:35:26.437800+00:00", "run_id": "2026-12-16-report", "call_type": "summary", "model": "gemini-3.5-flash", "prompt_version": "summary-v1", "input_tokens": 961, "output_tokens": 1641, "cost_usd": 0.006875}
 {"ts": "2026-12-16T17:39:44.786631+00:00", "run_id": "2026-12-16-midday", "call_type": "propose", "model": "gemini-3.5-flash", "prompt_version": "propose-v1", "input_tokens": 48304, "output_tokens": 15330, "cost_usd": 0.093715}
+{"ts": "2026-12-16T20:35:48.639920+00:00", "run_id": "2026-12-16-close", "call_type": "propose", "model": "gemini-3.5-flash", "prompt_version": "propose-v1", "input_tokens": 14927, "output_tokens": 5765, "cost_usd": 0.032814}
