@@ -35,3 +35,5 @@
 {"ts": "2026-12-18T17:42:20.231692+00:00", "run_id": "2026-12-18-midday", "job": "midday", "status": "done", "mode": "normal", "orders": 0, "errors": ["proposals: Gemini request failed after 4 attempts: ReadTimeout: The read operation timed out"], "warnings": []}
 {"ts": "2026-12-18T19:39:43.708703+00:00", "run_id": "2026-12-18-inbox-14", "job": "inbox", "status": "done", "processed": 0, "applied": 0, "ignored": 0, "errors": [], "swept": 0, "warnings": []}
 {"ts": "2026-12-18T20:25:52.407027+00:00", "run_id": "2026-12-18-close", "job": "close", "status": "done", "mode": "normal", "orders": 0, "errors": [], "warnings": []}
+{"ts": "2026-12-18T21:17:27.101350+00:00", "run_id": "2026-12-18-final", "job": "final", "status": "done", "summary_source": "claude"}
+{"ts": "2026-12-18T21:17:27.101571+00:00", "run_id": "2026-12-18-mark", "job": "mark", "status": "done", "trades_closed": 0, "trust_updates": 0, "errors": [], "warnings": []}
