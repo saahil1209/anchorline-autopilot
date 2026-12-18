@@ -33,3 +33,4 @@
 {"ts": "2026-12-18T13:33:01.333222+00:00", "run_id": "2026-12-18-report", "job": "report", "status": "done", "summary_source": "template"}
 {"ts": "2026-12-18T14:57:09.995831+00:00", "run_id": "2026-12-18-open", "job": "open", "status": "done", "mode": "normal", "orders": 0, "errors": ["proposals: Gemini request failed after 4 attempts: ReadTimeout: The read operation timed out"], "warnings": []}
 {"ts": "2026-12-18T17:42:20.231692+00:00", "run_id": "2026-12-18-midday", "job": "midday", "status": "done", "mode": "normal", "orders": 0, "errors": ["proposals: Gemini request failed after 4 attempts: ReadTimeout: The read operation timed out"], "warnings": []}
+{"ts": "2026-12-18T19:39:43.708703+00:00", "run_id": "2026-12-18-inbox-14", "job": "inbox", "status": "done", "processed": 0, "applied": 0, "ignored": 0, "errors": [], "swept": 0, "warnings": []}
