@@ -2,3 +2,4 @@
 {"ts": "2026-12-15T13:31:28.438453+00:00", "run_id": "2026-12-15-report", "summary_source": "claude", "guard_misses": []}
 {"ts": "2026-12-16T13:35:26.438171+00:00", "run_id": "2026-12-16-report", "summary_source": "template", "guard_misses": ["503"]}
 {"ts": "2026-12-17T13:36:30.243454+00:00", "run_id": "2026-12-17-report", "summary_source": "template", "guard_misses": [], "error": "LlmError: Gemini request failed after 4 attempts: ReadTimeout: The read operation timed out"}
+{"ts": "2026-12-18T13:33:00.539121+00:00", "run_id": "2026-12-18-report", "summary_source": "template", "guard_misses": ["503"]}

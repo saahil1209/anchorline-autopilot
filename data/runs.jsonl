@@ -30,3 +30,4 @@
 {"ts": "2026-12-17T22:43:49.349374+00:00", "run_id": "2026-12-17-inbox-17", "job": "inbox", "status": "done", "processed": 0, "applied": 0, "ignored": 0, "errors": [], "swept": 0, "warnings": []}
 {"ts": "2026-12-18T02:05:08.354705+00:00", "run_id": "2026-12-17-inbox-21", "job": "inbox", "status": "done", "processed": 0, "applied": 0, "ignored": 0, "errors": [], "swept": 0, "warnings": []}
 {"ts": "2026-12-18T08:05:19.135649+00:00", "run_id": "2026-12-18-inbox-03", "job": "inbox", "status": "done", "processed": 0, "applied": 0, "ignored": 0, "errors": [], "swept": 0, "warnings": []}
+{"ts": "2026-12-18T13:33:01.333222+00:00", "run_id": "2026-12-18-report", "job": "report", "status": "done", "summary_source": "template"}
